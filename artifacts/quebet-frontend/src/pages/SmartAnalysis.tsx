@@ -3,6 +3,7 @@ import Layout from "@/components/Layout";
 import {
   Zap, AlertTriangle, ShieldAlert, Wrench, BarChart2,
   Upload, X, Rocket, ArrowRight, TrendingUp, FileDown, CheckCircle,
+  Clock, History,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL;
@@ -31,6 +32,17 @@ interface SmartResult {
   score: ScoreData;
   confidence: string;
   image_used?: boolean;
+}
+
+interface HistoryEntry {
+  id: string;
+  timestamp: string;
+  problem: string;
+  components: string;
+  score: number;
+  grade: string;
+  issues_count: number;
+  image_used: boolean;
 }
 
 // ── Animated count-up hook ────────────────────────────────────────────────────
@@ -192,7 +204,15 @@ export default function SmartAnalysis() {
   const [error, setError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    fetch(`${BASE}api/quebet/history`)
+      .then((r) => r.json())
+      .then((j) => { if (j.success) setHistory(j.data.history ?? []); })
+      .catch(() => {});
+  }, []);
 
   // Auto-dismiss toast after 3 s
   useEffect(() => {
@@ -257,6 +277,10 @@ export default function SmartAnalysis() {
       const json = await res.json();
       if (!json.success) throw new Error(json.error || "Analysis failed");
       setResult(json.data as SmartResult);
+      fetch(`${BASE}api/quebet/history`)
+        .then((r) => r.json())
+        .then((j) => { if (j.success) setHistory(j.data.history ?? []); })
+        .catch(() => {});
     } catch (e: any) {
       setError(e.message ?? "Failed to run smart analysis");
     } finally {
@@ -352,6 +376,55 @@ export default function SmartAnalysis() {
           replacements — all in one run.
         </p>
       </div>
+
+      {/* ── Recent Analyses ── */}
+      {history.length > 0 && (
+        <div className="mb-8">
+          <div className="flex items-center gap-2 mb-3">
+            <History className="w-4 h-4 text-muted-foreground" />
+            <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
+              Recent Analyses
+            </span>
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-2">
+            {history.map((h) => {
+              const gradeColor =
+                h.grade === "Excellent" ? "text-primary border-primary/30 bg-primary/8"
+                : h.grade === "Good" ? "text-sky-400 border-sky-400/30 bg-sky-400/8"
+                : h.grade === "Risky" ? "text-amber-400 border-amber-400/30 bg-amber-400/8"
+                : "text-destructive border-destructive/30 bg-destructive/8";
+              return (
+                <button
+                  key={h.id}
+                  type="button"
+                  onClick={() => {
+                    setProblem(h.problem);
+                    setComponents(h.components);
+                    setResult(null);
+                    setError(null);
+                  }}
+                  className="flex-shrink-0 w-56 p-3 rounded-xl border border-border/50
+                    bg-muted/30 hover:bg-muted/50 hover:border-primary/30
+                    text-left transition-all duration-200 group"
+                >
+                  <p className="text-xs text-foreground font-medium line-clamp-2 mb-2 group-hover:text-primary transition-colors">
+                    {h.problem}
+                  </p>
+                  <div className="flex items-center justify-between">
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${gradeColor}`}>
+                      {h.score} · {h.grade}
+                    </span>
+                    <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                      <Clock className="w-3 h-3" />
+                      {new Date(h.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* ── Form ── */}
       <form onSubmit={runAnalysis} className="space-y-5 mb-8">

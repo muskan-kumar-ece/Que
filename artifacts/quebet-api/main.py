@@ -395,6 +395,13 @@ def suggest_improvements(body: SuggestRequest):
     return ok({"improvements": improvements})
 
 
+# ---------------------------------------------------------------------------
+# In-memory history — last 5 smart analyses (no DB, stateless MVP)
+# ---------------------------------------------------------------------------
+_HISTORY: list[dict] = []
+_HISTORY_MAX = 5
+
+
 @app.post("/analyze-smart", tags=["smart"])
 def analyze_smart(body: SmartAnalysisRequest):
     """Unified Smart Analysis — combines image, problem, components, and auto-generates improvements."""
@@ -403,6 +410,35 @@ def analyze_smart(body: SmartAnalysisRequest):
         "POST /analyze-smart | has_image: %s | problem: %s | components: %s",
         has_image, body.problem[:60], body.components[:60],
     )
+
+    # --- Cache check (keyed on normalised problem + components + image hash) ---
+    image_hash = ""
+    if has_image and body.image_data:
+        image_hash = hashlib.sha256(body.image_data.encode("utf-8")).hexdigest()[:16]
+    smart_ck = _cache_key(
+        "analyze-smart",
+        body.problem.strip().lower(),
+        body.components.strip().lower(),
+        image_hash,
+    )
+    cached = _cache_get(smart_ck)
+    if cached:
+        logger.info("/analyze-smart → cache hit")
+        from datetime import datetime
+        import uuid
+        _HISTORY.append({
+            "id":       str(uuid.uuid4())[:8],
+            "timestamp": datetime.now().isoformat(),
+            "problem":   body.problem[:120],
+            "components": body.components[:120],
+            "score":     cached.get("score", {}).get("current", 0),
+            "grade":     cached.get("score", {}).get("grade", "Unknown"),
+            "issues_count": len(cached.get("issues", [])),
+            "image_used": has_image,
+        })
+        if len(_HISTORY) > _HISTORY_MAX:
+            _HISTORY[:] = _HISTORY[-_HISTORY_MAX:]
+        return ok(cached)
 
     # --- Step 1: core smart analysis ---
     prompt = build_unified_prompt(body.problem, body.components)
@@ -463,7 +499,33 @@ def analyze_smart(body: SmartAnalysisRequest):
         len(result["improvements"]),
         score["current"], score["improved"], score["grade"],
     )
+
+    # --- Cache store (5-min TTL via existing cache system) ---
+    _cache_set(smart_ck, result)
+
+    # --- Append to in-memory history ---
+    from datetime import datetime
+    import uuid
+    _HISTORY.append({
+        "id":       str(uuid.uuid4())[:8],
+        "timestamp": datetime.now().isoformat(),
+        "problem":   body.problem[:120],
+        "components": body.components[:120],
+        "score":     score["current"],
+        "grade":     score["grade"],
+        "issues_count": len(result["issues"]),
+        "image_used": has_image,
+    })
+    if len(_HISTORY) > _HISTORY_MAX:
+        _HISTORY[:] = _HISTORY[-_HISTORY_MAX:]
+
     return ok(result)
+
+
+@app.get("/history", tags=["history"])
+def get_history():
+    """Return the last 5 smart analysis summaries (in-memory, cleared on restart)."""
+    return ok({"history": list(reversed(_HISTORY))})
 
 
 class ImageAnalysisRequest(BaseModel):

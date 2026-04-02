@@ -87,4 +87,17 @@ async function proxyBinaryPost(pythonPath: string, req: any, res: any, timeoutMs
 
 router.post("/generate-report", (req, res) => proxyBinaryPost("/generate-report", req, res, 30_000));
 
+router.get("/history", async (req, res) => {
+  try {
+    const upstream = await fetch(`${PYTHON_API}/history`, { signal: AbortSignal.timeout(5_000) });
+    const data = await upstream.json();
+    res.status(upstream.status).json(data);
+  } catch (err) {
+    (req as any).log?.error({ err }, "QUEBET proxy error: /history");
+    if (!res.headersSent) {
+      res.status(502).json({ success: false, data: null, error: "History unavailable" });
+    }
+  }
+});
+
 export default router;
