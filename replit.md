@@ -126,3 +126,22 @@ artifacts/quebet-api/
 
 ### Running
 The "QUEBET API" workflow runs: `cd artifacts/quebet-api && PORT=8000 python main.py`
+
+## QUEBET Frontend
+
+React + Vite app at `artifacts/quebet-frontend/`. Served at preview path `/` on port 24941.
+
+### Pages (wouter routing)
+- `/` — Home: hero, "Start Analysis" CTA, tool cards
+- `/analyze` — Circuit Diagnosis: POST `/api/quebet/diagnose`
+- `/risk` — Risk Analyzer: POST `/api/quebet/analyze`
+- `/debug` — Debug Guide: POST `/api/quebet/debug-guide`
+
+### API Proxy
+Express server (`artifacts/api-server`) proxies `/api/quebet/*` → Python FastAPI on `localhost:8000`.
+The proxy uses `requestTimeout: 0` and per-route `res.setTimeout(0)` because AI calls take 60–90s.
+
+### Design
+Dark circuit-board theme. Green primary (#32C878 region). Color-coded results:
+- Red = issues/errors, Amber = risks/warnings, Green = fixes/steps
+- Components in `src/components/`: Layout, Spinner, ErrorBox, FormField
