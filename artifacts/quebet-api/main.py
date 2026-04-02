@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, field_validator
 
 from ai.ai_service import call_ai
+from ai.component_service import get_component_info
 from ai.debug_prompt import build_debug_prompt
 from ai.diagnose_prompt import build_diagnose_prompt
 from ai.risk_prompt import build_risk_prompt
@@ -133,6 +134,19 @@ class DebugGuideRequest(BaseModel):
     def not_empty(cls, v: str) -> str:
         if not v or not v.strip():
             raise ValueError("Field must not be empty")
+        return v.strip()
+
+
+class ComponentRequest(BaseModel):
+    component: str
+
+    @field_validator("component")
+    @classmethod
+    def not_empty(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("Component name must not be empty")
+        if len(v.strip()) > 100:
+            raise ValueError("Component name must be 100 characters or fewer")
         return v.strip()
 
 
@@ -308,6 +322,40 @@ def debug_guide(body: DebugGuideRequest):
     logger.info("/debug-guide complete — %d steps", len(ai_result.get("steps", [])))
     _cache_set(ck, ai_result)
     return ok(ai_result)
+
+
+@app.post("/component", tags=["component"])
+def component_helper(body: ComponentRequest):
+    """Component Helper — returns specs, alternatives, and India availability."""
+    logger.info("POST /component | component: %s", body.component[:60])
+
+    ck = _cache_key("component", body.component.upper())
+    cached = _cache_get(ck)
+    if cached:
+        logger.info("/component → cache hit for '%s'", body.component)
+        return ok(cached)
+
+    try:
+        result = get_component_info(body.component)
+    except TimeoutError as exc:
+        logger.error("Timeout on /component: %s", exc)
+        return JSONResponse(status_code=504, content=err("AI request timed out — please retry"))
+    except ValueError as exc:
+        logger.error("Parse error on /component: %s", exc)
+        return JSONResponse(status_code=502, content=err(f"AI returned invalid response: {exc}"))
+    except RuntimeError as exc:
+        logger.error("API failure on /component: %s", exc)
+        return JSONResponse(status_code=502, content=err(f"AI service error: {exc}"))
+    except Exception as exc:
+        logger.exception("Unexpected error on /component")
+        return JSONResponse(status_code=500, content=err(f"Unexpected error: {exc}"))
+
+    logger.info(
+        "/component complete | source: %s | component: %s",
+        result.get("source"), body.component,
+    )
+    _cache_set(ck, result)
+    return ok(result)
 
 
 # ---------------------------------------------------------------------------

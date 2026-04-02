@@ -6,6 +6,7 @@ const navLinks = [
   { href: "/analyze", label: "Diagnose" },
   { href: "/risk", label: "Risk" },
   { href: "/debug", label: "Debug" },
+  { href: "/component", label: "Component" },
 ];
 
 export default function Layout({ children }: { children: React.ReactNode }) {

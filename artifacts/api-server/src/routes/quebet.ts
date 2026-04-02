@@ -38,4 +38,7 @@ router.post("/diagnose", (req, res) => proxyPost("/diagnose", req, res, 120_000)
 router.post("/analyze", (req, res) => proxyPost("/analyze", req, res, 120_000));
 router.post("/debug-guide", (req, res) => proxyPost("/debug-guide", req, res, 120_000));
 
+// Component Helper (DB lookup is instant, AI fallback up to 60s)
+router.post("/component", (req, res) => proxyPost("/component", req, res, 60_000));
+
 export default router;

@@ -145,3 +145,16 @@ The proxy uses `requestTimeout: 0` and per-route `res.setTimeout(0)` because AI 
 Dark circuit-board theme. Green primary (#32C878 region). Color-coded results:
 - Red = issues/errors, Amber = risks/warnings, Green = fixes/steps
 - Components in `src/components/`: Layout, Spinner, ErrorBox, FormField
+
+### Component Helper Feature (added 2026-04)
+Route: `/component` — lets users look up any electronics component by name.
+
+**Backend files:**
+- `artifacts/quebet-api/ai/components_db.py` — local dict with 8 components (LM7805, LED, NE555, L298N, BC547, ESP32, Arduino Uno, LM358). Each has type, description, specs, alternatives, availability (India: Robu/Evelta/Amazon/local), common_issues.
+- `artifacts/quebet-api/ai/component_prompt.py` — `build_component_prompt(name)` — returns JSON-only prompt for AI fallback.
+- `artifacts/quebet-api/ai/component_service.py` — `get_component_info(name)` — checks local DB first (source = "database"), falls back to AI (source = "ai").
+- `artifacts/quebet-api/main.py` — `POST /component` endpoint with caching and full error handling.
+
+**Express proxy:** `artifacts/api-server/src/routes/quebet.ts` — `/component` route with 60s timeout.
+
+**Frontend:** `artifacts/quebet-frontend/src/pages/Component.tsx` — search input, Try Sample (LM7805), Database (green) / AI (blue) badge, card sections for Component Info / Specs / Alternatives / Availability / Use Cases / Common Issues.

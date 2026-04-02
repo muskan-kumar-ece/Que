@@ -4,6 +4,7 @@ import Home from "@/pages/Home";
 import Analyze from "@/pages/Analyze";
 import Risk from "@/pages/Risk";
 import Debug from "@/pages/Debug";
+import Component from "@/pages/Component";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -15,6 +16,7 @@ function Router() {
       <Route path="/analyze" component={Analyze} />
       <Route path="/risk" component={Risk} />
       <Route path="/debug" component={Debug} />
+      <Route path="/component" component={Component} />
       <Route component={NotFound} />
     </Switch>
   );
