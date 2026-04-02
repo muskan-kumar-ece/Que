@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import Layout from "@/components/Layout";
 import {
   Zap, AlertTriangle, ShieldAlert, Wrench, BarChart2,
-  Upload, X, Rocket, ArrowRight, TrendingUp,
+  Upload, X, Rocket, ArrowRight, TrendingUp, FileDown, CheckCircle,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL;
@@ -190,7 +190,16 @@ export default function SmartAnalysis() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<SmartResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Auto-dismiss toast after 3 s
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   function loadFile(file: File) {
     if (!ACCEPTED.includes(file.type)) {
@@ -255,6 +264,47 @@ export default function SmartAnalysis() {
     }
   }
 
+  async function downloadReport() {
+    if (!result) return;
+    setDownloading(true);
+    try {
+      const res = await fetch(`${BASE}api/quebet/generate-report`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          issues:       result.issues,
+          risks:        result.risks,
+          suggestions:  result.suggestions,
+          improvements: result.improvements,
+          score:        result.score,
+          confidence:   result.confidence,
+        }),
+      });
+
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error((json as any).error ?? "Report generation failed");
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const cd = res.headers.get("content-disposition") ?? "";
+      const match = cd.match(/filename="(.+?)"/);
+      a.href = url;
+      a.download = match?.[1] ?? "quebet-report.pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setToast("Report downloaded successfully");
+    } catch (e: any) {
+      setToast(`Failed: ${e.message ?? "unknown error"}`);
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   function trySample() {
     setProblem("LED does not light up after connecting 5V supply. The LM7805 runs very hot.");
     setComponents("Arduino Uno, LED (red 5mm), 220Ω resistor, LM7805 voltage regulator, 9V battery");
@@ -269,6 +319,21 @@ export default function SmartAnalysis() {
 
   return (
     <Layout>
+      {/* ── Toast ── */}
+      {toast && (
+        <div className={`
+          fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl
+          border shadow-lg backdrop-blur-sm transition-all duration-300
+          ${toast.startsWith("Failed")
+            ? "bg-destructive/10 border-destructive/30 text-destructive"
+            : "bg-primary/10 border-primary/30 text-primary"
+          }
+        `}>
+          <CheckCircle className="w-4 h-4 shrink-0" />
+          <span className="text-sm font-medium">{toast}</span>
+        </div>
+      )}
+
       {/* ── Header ── */}
       <div className="mb-8">
         <div className="flex items-center gap-3 mb-3">
@@ -442,6 +507,21 @@ export default function SmartAnalysis() {
 
           {/* ── Design Score Panel ── */}
           {result.score && <ScorePanel score={result.score} />}
+
+          {/* ── Download Report button ── */}
+          <div className="flex justify-end">
+            <button
+              onClick={downloadReport}
+              disabled={downloading}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl
+                bg-primary/10 hover:bg-primary/20 border border-primary/25 hover:border-primary/50
+                text-primary text-sm font-semibold transition-all duration-200
+                disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <FileDown className={`w-4 h-4 ${downloading ? "animate-bounce" : ""}`} />
+              {downloading ? "Generating…" : "Download Report"}
+            </button>
+          </div>
 
           {/* Confidence row */}
           <div className="flex items-center gap-3 flex-wrap">

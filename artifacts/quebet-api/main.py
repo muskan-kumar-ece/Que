@@ -12,7 +12,7 @@ import time
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, field_validator
 
 from ai.ai_service import call_ai, call_ai_with_image
@@ -21,6 +21,7 @@ from ai.image_service import analyse_circuit_image, prepare_image
 from ai.score_engine import calculate_score, calculate_improved_score
 from ai.suggestion_service import get_suggestions
 from ai.unified_prompt import build_unified_prompt
+from utils.report_generator import generate_report
 from ai.debug_prompt import build_debug_prompt
 from ai.diagnose_prompt import build_diagnose_prompt
 from ai.risk_prompt import build_risk_prompt
@@ -545,6 +546,55 @@ def component_helper(body: ComponentRequest):
     )
     _cache_set(ck, result)
     return ok(result)
+
+
+# ---------------------------------------------------------------------------
+# Report Generator
+# ---------------------------------------------------------------------------
+
+class ReportRequest(BaseModel):
+    issues:      list[str] = []
+    risks:       list[str] = []
+    suggestions: list[str] = []
+    improvements: list[dict] = []
+    score:       dict = {}
+    confidence:  str = ""
+
+
+@app.post("/generate-report", tags=["report"])
+def generate_pdf_report(body: ReportRequest):
+    """Generate a professional PDF circuit analysis report from analysis data."""
+    logger.info(
+        "POST /generate-report | issues: %d | risks: %d | improvements: %d | score: %s",
+        len(body.issues), len(body.risks), len(body.improvements),
+        body.score.get("current", "—"),
+    )
+
+    try:
+        data = {
+            "issues":       body.issues,
+            "risks":        body.risks,
+            "suggestions":  body.suggestions,
+            "improvements": body.improvements,
+            "score":        body.score,
+            "confidence":   body.confidence,
+        }
+        pdf_bytes = generate_report(data)
+    except Exception as exc:
+        logger.exception("Report generation failed")
+        return JSONResponse(status_code=500, content=err(f"Report generation failed: {exc}"))
+
+    from datetime import datetime
+    timestamp = datetime.now().strftime("%Y%m%d-%H%M")
+    filename = f"quebet-circuit-report-{timestamp}.pdf"
+
+    logger.info("Report generated | size: %d bytes | filename: %s", len(pdf_bytes), filename)
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 # ---------------------------------------------------------------------------

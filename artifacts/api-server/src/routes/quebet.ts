@@ -50,4 +50,41 @@ router.post("/analyze-smart", (req, res) => proxyPost("/analyze-smart", req, res
 // Smart Suggestion Engine — standalone suggestions endpoint (up to 60s)
 router.post("/suggest", (req, res) => proxyPost("/suggest", req, res, 60_000));
 
+// Report Generator — returns a binary PDF (not JSON), 30s timeout
+async function proxyBinaryPost(pythonPath: string, req: any, res: any, timeoutMs = 30_000) {
+  res.setTimeout(0);
+  res.socket?.setTimeout(0);
+  try {
+    const upstream = await fetch(`${PYTHON_API}${pythonPath}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req.body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+    const ct = upstream.headers.get("content-type") ?? "";
+    if (!upstream.ok || !ct.includes("pdf")) {
+      // Error came back as JSON — forward it
+      let body: unknown;
+      try { body = await upstream.json(); } catch { body = { success: false, data: null, error: "Report generation failed" }; }
+      return res.status(upstream.status).json(body);
+    }
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      upstream.headers.get("content-disposition") ?? 'attachment; filename="quebet-report.pdf"',
+    );
+    const buf = await upstream.arrayBuffer();
+    res.send(Buffer.from(buf));
+  } catch (err) {
+    (req as any).log?.error({ err }, `QUEBET binary proxy error: ${pythonPath}`);
+    if (!res.headersSent) {
+      res.status(502).json({ success: false, data: null, error: "Report backend unavailable — please retry" });
+    }
+  }
+}
+
+router.post("/generate-report", (req, res) => proxyBinaryPost("/generate-report", req, res, 30_000));
+
 export default router;
