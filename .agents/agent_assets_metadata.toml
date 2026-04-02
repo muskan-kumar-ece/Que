@@ -1,5 +1,4 @@
 uploads = []
-outputs = []
 
 [[generated]]
 id = "u5RsfL9MeHgdecLLobStX"
@@ -12,3 +11,9 @@ id = "eUMhX-oJ4qnThi-pEzvXB"
 uri = "file://artifacts/quebet-video/src/assets/images/bg-abstract-tech.png"
 type = "image"
 title = "Abstract tech glow orbs"
+
+[[outputs]]
+id = "dZBCihK_K5HDm2JQSOcy6"
+uri = "file://QUEBET_SYSTEM_AUDIT.md"
+type = "text"
+title = "QUEBET System Audit & Documentation"
