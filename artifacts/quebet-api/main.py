@@ -4,8 +4,10 @@ Production-ready FastAPI backend for circuit diagnosis, risk analysis,
 and step-by-step debug guide generation.
 """
 
+import hashlib
 import logging
 import os
+import time
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -39,7 +41,7 @@ app = FastAPI(
         "Diagnose circuits, analyze risks, and generate debug guides "
         "using AI. All endpoints return structured JSON."
     ),
-    version="2.0.0",
+    version="2.1.0",
 )
 
 app.add_middleware(
@@ -51,16 +53,45 @@ app.add_middleware(
 )
 
 # ---------------------------------------------------------------------------
+# In-memory cache  (keyed by SHA-256 of endpoint + inputs, TTL = 10 minutes)
+# ---------------------------------------------------------------------------
+_CACHE: dict[str, tuple[dict, float]] = {}
+_CACHE_TTL = 600  # seconds
+
+
+def _cache_key(endpoint: str, *parts: str) -> str:
+    raw = endpoint + "|" + "|".join(parts)
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _cache_get(key: str) -> dict | None:
+    entry = _CACHE.get(key)
+    if entry and (time.time() - entry[1]) < _CACHE_TTL:
+        return entry[0]
+    if entry:
+        del _CACHE[key]
+    return None
+
+
+def _cache_set(key: str, value: dict) -> None:
+    _CACHE[key] = (value, time.time())
+    # Evict expired entries when cache grows large
+    if len(_CACHE) > 200:
+        now = time.time()
+        expired = [k for k, (_, ts) in list(_CACHE.items()) if now - ts >= _CACHE_TTL]
+        for k in expired:
+            _CACHE.pop(k, None)
+
+
+# ---------------------------------------------------------------------------
 # Unified response helpers
 # ---------------------------------------------------------------------------
 
 def ok(data: dict) -> dict:
-    """Wrap a successful result in the standard envelope."""
     return {"success": True, "data": data, "error": None}
 
 
 def err(message: str) -> dict:
-    """Wrap an error in the standard envelope."""
     return {"success": False, "data": None, "error": message}
 
 
@@ -106,12 +137,11 @@ class DebugGuideRequest(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Validation error handler — returns standard envelope for 422 errors
+# Validation error handler
 # ---------------------------------------------------------------------------
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
-    # Pull out the first human-readable error message
     first = exc.errors()[0] if exc.errors() else {}
     field = " → ".join(str(loc) for loc in first.get("loc", []))
     message = first.get("msg", "Validation error")
@@ -127,30 +157,47 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 @app.get("/", tags=["health"])
 def health_check():
-    """Health check — confirms the API is running."""
-    return ok({"status": "ok", "service": "QUEBET AI Electronics Engineer API", "version": "2.0.0"})
+    return ok({"status": "ok", "service": "QUEBET AI Electronics Engineer API", "version": "2.1.0"})
 
+
+# --- Instant rule-engine endpoints (no AI, returns in <50ms) ---
+
+@app.post("/quick-check", tags=["diagnosis"])
+def quick_check(body: DiagnoseRequest):
+    """Returns only rule-engine checks — no AI call, instant response."""
+    checks = get_rule_based_checks(body.components, body.description)
+    logger.info("/quick-check | %d rule check(s) for: %s", len(checks), body.components[:60])
+    return ok({"checks": checks})
+
+
+@app.post("/quick-risk", tags=["risk"])
+def quick_risk(body: AnalyzeRequest):
+    """Returns only rule-engine risks — no AI call, instant response."""
+    risks = get_rule_based_risks(body.components, body.description)
+    logger.info("/quick-risk | %d rule risk(s) for: %s", len(risks), body.components[:60])
+    return ok({"risks": risks})
+
+
+# --- Full AI endpoints with caching ---
 
 @app.post("/diagnose", tags=["diagnosis"])
 def diagnose_circuit(body: DiagnoseRequest):
-    """
-    Circuit Diagnosis — returns ranked failure causes with
-    specific multimeter / oscilloscope checks.
-
-    Rule engine adds component-specific checks before returning.
-    """
+    """Circuit Diagnosis — returns ranked failure causes with multimeter checks."""
     logger.info(
         "POST /diagnose | problem: %s | components: %s",
-        body.problem[:60],
-        body.components[:60],
+        body.problem[:60], body.components[:60],
     )
 
-    # --- Rule engine: fast keyword checks ---
+    ck = _cache_key("diagnose", body.problem, body.components, body.description)
+    cached = _cache_get(ck)
+    if cached:
+        logger.info("/diagnose → cache hit")
+        return ok(cached)
+
     rule_checks = get_rule_based_checks(body.components, body.description)
     if rule_checks:
         logger.info("Rule engine matched %d check(s)", len(rule_checks))
 
-    # --- AI call ---
     try:
         prompt = build_diagnose_prompt(body.problem, body.components, body.description)
         ai_result = call_ai(prompt)
@@ -167,47 +214,35 @@ def diagnose_circuit(body: DiagnoseRequest):
         logger.exception("Unexpected error on /diagnose")
         return JSONResponse(status_code=500, content=err(f"Unexpected error: {exc}"))
 
-    # --- Validate AI output structure ---
     valid, validation_error = validate_diagnose(ai_result)
     if not valid:
         logger.warning("Validation failed on /diagnose: %s", validation_error)
-        return JSONResponse(
-            status_code=502,
-            content=err(f"AI response failed validation: {validation_error}"),
-        )
+        return JSONResponse(status_code=502, content=err(f"AI response failed validation: {validation_error}"))
 
-    # --- Merge rule-based checks into AI checks ---
     if rule_checks:
         ai_result["checks"] = rule_checks + ai_result.get("checks", [])
         ai_result["rule_checks_added"] = len(rule_checks)
 
-    logger.info(
-        "/diagnose complete — %d issues, %d checks",
-        len(ai_result.get("issues", [])),
-        len(ai_result.get("checks", [])),
-    )
+    logger.info("/diagnose complete — %d issues, %d checks", len(ai_result.get("issues", [])), len(ai_result.get("checks", [])))
+    _cache_set(ck, ai_result)
     return ok(ai_result)
 
 
 @app.post("/analyze", tags=["risk"])
 def analyze_risk(body: AnalyzeRequest):
-    """
-    Risk Analyzer — scores circuit risk 0–100, lists specific risks,
-    and suggests concrete fixes.
+    """Risk Analyzer — scores circuit risk 0–100, lists risks and fixes."""
+    logger.info("POST /analyze | components: %s", body.components[:80])
 
-    Rule engine adds component-specific risk warnings.
-    """
-    logger.info(
-        "POST /analyze | components: %s",
-        body.components[:80],
-    )
+    ck = _cache_key("analyze", body.components, body.description)
+    cached = _cache_get(ck)
+    if cached:
+        logger.info("/analyze → cache hit")
+        return ok(cached)
 
-    # --- Rule engine: fast risk flags ---
     rule_risks = get_rule_based_risks(body.components, body.description)
     if rule_risks:
         logger.info("Rule engine matched %d risk(s)", len(rule_risks))
 
-    # --- AI call ---
     try:
         prompt = build_risk_prompt(body.components, body.description)
         ai_result = call_ai(prompt)
@@ -224,40 +259,31 @@ def analyze_risk(body: AnalyzeRequest):
         logger.exception("Unexpected error on /analyze")
         return JSONResponse(status_code=500, content=err(f"Unexpected error: {exc}"))
 
-    # --- Validate AI output structure ---
     valid, validation_error = validate_analyze(ai_result)
     if not valid:
         logger.warning("Validation failed on /analyze: %s", validation_error)
-        return JSONResponse(
-            status_code=502,
-            content=err(f"AI response failed validation: {validation_error}"),
-        )
+        return JSONResponse(status_code=502, content=err(f"AI response failed validation: {validation_error}"))
 
-    # --- Merge rule-based risks into AI risks ---
     if rule_risks:
         ai_result["risks"] = rule_risks + ai_result.get("risks", [])
         ai_result["rule_risks_added"] = len(rule_risks)
 
-    logger.info(
-        "/analyze complete — score: %s, %d risks",
-        ai_result.get("score"),
-        len(ai_result.get("risks", [])),
-    )
+    logger.info("/analyze complete — score: %s, %d risks", ai_result.get("score"), len(ai_result.get("risks", [])))
+    _cache_set(ck, ai_result)
     return ok(ai_result)
 
 
 @app.post("/debug-guide", tags=["debugging"])
 def debug_guide(body: DebugGuideRequest):
-    """
-    Debug Guide Generator — produces a step-by-step bench debugging plan
-    with tools, test points, expected values, and failure paths.
-    """
-    logger.info(
-        "POST /debug-guide | problem: %s",
-        body.problem[:60],
-    )
+    """Debug Guide Generator — step-by-step bench debugging plan."""
+    logger.info("POST /debug-guide | problem: %s", body.problem[:60])
 
-    # --- AI call ---
+    ck = _cache_key("debug-guide", body.problem, body.issues)
+    cached = _cache_get(ck)
+    if cached:
+        logger.info("/debug-guide → cache hit")
+        return ok(cached)
+
     try:
         prompt = build_debug_prompt(body.problem, body.issues)
         ai_result = call_ai(prompt)
@@ -274,19 +300,13 @@ def debug_guide(body: DebugGuideRequest):
         logger.exception("Unexpected error on /debug-guide")
         return JSONResponse(status_code=500, content=err(f"Unexpected error: {exc}"))
 
-    # --- Validate AI output structure ---
     valid, validation_error = validate_debug_guide(ai_result)
     if not valid:
         logger.warning("Validation failed on /debug-guide: %s", validation_error)
-        return JSONResponse(
-            status_code=502,
-            content=err(f"AI response failed validation: {validation_error}"),
-        )
+        return JSONResponse(status_code=502, content=err(f"AI response failed validation: {validation_error}"))
 
-    logger.info(
-        "/debug-guide complete — %d steps",
-        len(ai_result.get("steps", [])),
-    )
+    logger.info("/debug-guide complete — %d steps", len(ai_result.get("steps", [])))
+    _cache_set(ck, ai_result)
     return ok(ai_result)
 
 

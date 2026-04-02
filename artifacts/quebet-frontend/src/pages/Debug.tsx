@@ -1,9 +1,9 @@
 import { useState } from "react";
 import Layout from "@/components/Layout";
 import FormField from "@/components/FormField";
-import Spinner from "@/components/Spinner";
+import ProgressiveLoader from "@/components/ProgressiveLoader";
 import ErrorBox from "@/components/ErrorBox";
-import { Bug, Clock, Wrench, ChevronRight, CheckCircle, XCircle } from "lucide-react";
+import { Bug, Clock, Wrench, ChevronRight, CheckCircle, XCircle, Zap, FlaskConical } from "lucide-react";
 
 interface Step {
   step_number: number;
@@ -21,12 +21,34 @@ interface DebugResult {
   summary: string;
 }
 
+const LOADING_MESSAGES = [
+  "Reviewing problem description...",
+  "Identifying safe first-checks...",
+  "Planning measurement sequence...",
+  "Adding test points and tools...",
+  "Ordering steps from safe to invasive...",
+  "Writing pass/fail criteria...",
+  "Finalizing debug guide...",
+];
+
+const SAMPLE = {
+  problem: "L298N motor driver overheats within 30 seconds",
+  issues: "No heatsink attached, motor stall current may exceed driver rating, no current sensing, possible short on motor terminals",
+};
+
 export default function Debug() {
   const [problem, setProblem] = useState("");
   const [issues, setIssues] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<DebugResult | null>(null);
+
+  function loadSample() {
+    setProblem(SAMPLE.problem);
+    setIssues(SAMPLE.issues);
+    setResult(null);
+    setError(null);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -49,6 +71,8 @@ export default function Debug() {
     }
   }
 
+  const canSubmit = !loading && problem.trim() && issues.trim();
+
   return (
     <Layout>
       <div className="max-w-2xl mx-auto">
@@ -65,26 +89,25 @@ export default function Debug() {
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="bg-card border border-border rounded-xl p-6 flex flex-col gap-4 mb-6">
-          <FormField
-            id="problem" label="Problem" required
-            value={problem} onChange={setProblem}
-            placeholder="e.g. Motor driver gets hot and shuts down after 30 seconds"
-          />
-          <FormField
-            id="issues" label="Known or Suspected Issues" required multiline
-            value={issues} onChange={setIssues}
-            placeholder="e.g. Overcurrent, insufficient heatsink, PWM frequency too high, no flyback diode on motor"
-          />
-          <button
-            type="submit"
-            disabled={loading || !problem.trim() || !issues.trim()}
-            className="flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            {loading ? "Generating…" : <>Generate Debug Guide <ChevronRight className="w-4 h-4" /></>}
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-muted-foreground">Fill in the fields below or try a sample</p>
+            <button type="button" onClick={loadSample}
+              className="flex items-center gap-1.5 text-xs text-emerald-400 hover:text-emerald-300 transition-colors font-medium">
+              <FlaskConical className="w-3.5 h-3.5" /> Try Sample
+            </button>
+          </div>
+          <FormField id="problem" label="Problem" required value={problem} onChange={setProblem}
+            placeholder="e.g. Motor driver gets hot and shuts down after 30 seconds" />
+          <FormField id="issues" label="Known or Suspected Issues" required multiline value={issues} onChange={setIssues}
+            placeholder="e.g. Overcurrent, insufficient heatsink, PWM frequency too high, no flyback diode on motor" />
+          <button type="submit" disabled={!canSubmit}
+            className="flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+            {loading ? "Generating…" : <><Zap className="w-4 h-4" /> Generate Debug Guide <ChevronRight className="w-4 h-4" /></>}
           </button>
         </form>
 
-        {loading && <Spinner label="AI is building your debug plan…" />}
+        <ProgressiveLoader messages={LOADING_MESSAGES} isLoading={loading} label="Generating Debug Guide" />
+
         {error && <ErrorBox message={error} />}
 
         {result && (

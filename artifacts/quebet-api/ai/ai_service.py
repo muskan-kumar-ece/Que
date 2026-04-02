@@ -59,7 +59,7 @@ def _ai_call(messages: list[dict]) -> str:
     response = client.chat.completions.create(
         model=MODEL,
         messages=messages,
-        max_completion_tokens=8192,
+        max_completion_tokens=2000,
         timeout=TIMEOUT_SECONDS,
     )
     return response.choices[0].message.content or ""

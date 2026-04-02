@@ -4,7 +4,7 @@ const router: IRouter = Router();
 
 const PYTHON_API = "http://localhost:8000";
 
-async function proxyPost(pythonPath: string, req: any, res: any) {
+async function proxyPost(pythonPath: string, req: any, res: any, timeoutMs = 120_000) {
   res.setTimeout(0);
   res.socket?.setTimeout(0);
 
@@ -13,12 +13,12 @@ async function proxyPost(pythonPath: string, req: any, res: any) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(req.body),
-      signal: AbortSignal.timeout(120_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const data = await upstream.json();
     res.status(upstream.status).json(data);
   } catch (err) {
-    req.log.error({ err }, "QUEBET Python API error");
+    req.log.error({ err }, `QUEBET proxy error: ${pythonPath}`);
     if (!res.headersSent) {
       res.status(502).json({
         success: false,
@@ -29,8 +29,13 @@ async function proxyPost(pythonPath: string, req: any, res: any) {
   }
 }
 
-router.post("/diagnose", (req, res) => proxyPost("/diagnose", req, res));
-router.post("/analyze", (req, res) => proxyPost("/analyze", req, res));
-router.post("/debug-guide", (req, res) => proxyPost("/debug-guide", req, res));
+// Instant rule-engine endpoints (5s timeout is generous)
+router.post("/quick-check", (req, res) => proxyPost("/quick-check", req, res, 5_000));
+router.post("/quick-risk", (req, res) => proxyPost("/quick-risk", req, res, 5_000));
+
+// Full AI endpoints (up to 2 minutes)
+router.post("/diagnose", (req, res) => proxyPost("/diagnose", req, res, 120_000));
+router.post("/analyze", (req, res) => proxyPost("/analyze", req, res, 120_000));
+router.post("/debug-guide", (req, res) => proxyPost("/debug-guide", req, res, 120_000));
 
 export default router;
