@@ -211,7 +211,7 @@ Route: `/image` — drag & drop a circuit/PCB/schematic image for AI vision anal
 Route: `/component` — lets users look up any electronics component by name.
 
 **Backend files:**
-- `artifacts/quebet-api/ai/components_db.py` — local dict with 8 components (LM7805, LED, NE555, L298N, BC547, ESP32, Arduino Uno, LM358). Each has type, description, specs, alternatives, availability (India: Robu/Evelta/Amazon/local), common_issues.
+- `artifacts/quebet-api/ai/components_db.py` — local dict with 43 components across 8+ categories (Power, MCUs, Sensors, Comms, Logic, Op-Amps, Transistors, Misc). Each has type, description, specs, alternatives, availability (India: Robu/Evelta/Amazon/local), common_issues.
 - `artifacts/quebet-api/ai/component_prompt.py` — `build_component_prompt(name)` — returns JSON-only prompt for AI fallback.
 - `artifacts/quebet-api/ai/component_service.py` — `get_component_info(name)` — checks local DB first (source = "database"), falls back to AI (source = "ai").
 - `artifacts/quebet-api/main.py` — `POST /component` endpoint with caching and full error handling.
@@ -219,3 +219,19 @@ Route: `/component` — lets users look up any electronics component by name.
 **Express proxy:** `artifacts/api-server/src/routes/quebet.ts` — `/component` route with 60s timeout.
 
 **Frontend:** `artifacts/quebet-frontend/src/pages/Component.tsx` — search input, Try Sample (LM7805), Database (green) / AI (blue) badge, card sections for Component Info / Specs / Alternatives / Availability / Use Cases / Common Issues.
+
+### Input Sanitization & Prompt Injection Protection (added 2026-04)
+**New file:** `artifacts/quebet-api/utils/sanitize.py`
+- `sanitize_input(text)` — strips dangerous HTML tags (script/iframe/style/etc but preserves electronics notation like `<5V`), removes prompt injection patterns (16 regex patterns covering "ignore previous instructions", "system prompt", "jailbreak", "DAN mode", etc.), truncates to 2000 chars, logs warnings on detected attacks.
+- Applied to ALL AI-facing inputs across every endpoint: `/diagnose`, `/analyze`, `/debug-guide`, `/suggest`, `/analyze-smart`, `/component`, `/quick-check`, `/quick-risk`.
+
+### Frontend UX Improvements (added 2026-04)
+- **Retry button**: Error messages now include a "Retry" button that re-submits the last request; loading state shows "Re-running analysis..." during retry.
+- **Input persistence**: Problem and component fields auto-save to localStorage; restored on page reload; cleared when both fields are emptied.
+- **Copy Results**: "Copy Results" button next to "Download Report" copies issues/risks/suggestions to clipboard as formatted text; shows "Copied!" confirmation with fallback toast on clipboard errors.
+
+### In-Memory History System (added 2026-04)
+- **Backend**: `_HISTORY` list (max 5 entries, LIFO) in `main.py`; each entry stores id, timestamp, problem, components, score, grade, issues_count, image_used. History records both fresh analyses and cache hits.
+- **Endpoint**: `GET /history` returns recent analyses.
+- **Express proxy**: `GET /api/quebet/history` route with 5s timeout.
+- **Frontend**: Scrollable "Recent Analyses" card row in SmartAnalysis.tsx. Each card shows problem text, score/grade badge, and timestamp. Clicking pre-fills the form.

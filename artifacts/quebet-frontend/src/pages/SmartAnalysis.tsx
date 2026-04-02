@@ -3,7 +3,7 @@ import Layout from "@/components/Layout";
 import {
   Zap, AlertTriangle, ShieldAlert, Wrench, BarChart2,
   Upload, X, Rocket, ArrowRight, TrendingUp, FileDown, CheckCircle,
-  Clock, History,
+  Clock, History, RefreshCw, Copy,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL;
@@ -205,7 +205,28 @@ export default function SmartAnalysis() {
   const [downloading, setDownloading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [isRetry, setIsRetry] = useState(false);
+  const [copied, setCopied] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("quebet-smart-input");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.problem) setProblem(parsed.problem);
+        if (parsed.components) setComponents(parsed.components);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (problem || components) {
+      localStorage.setItem("quebet-smart-input", JSON.stringify({ problem, components }));
+    } else {
+      localStorage.removeItem("quebet-smart-input");
+    }
+  }, [problem, components]);
 
   useEffect(() => {
     fetch(`${BASE}api/quebet/history`)
@@ -252,13 +273,35 @@ export default function SmartAnalysis() {
 
   const canSubmit = problem.trim().length > 0 && components.trim().length > 0;
 
-  async function runAnalysis(e: React.FormEvent) {
-    e.preventDefault();
-    if (!canSubmit) return;
-    setLoading(true);
-    setResult(null);
+  function retryAnalysis() {
+    setIsRetry(true);
     setError(null);
+    setResult(null);
+    setLoading(true);
+    doAnalysis();
+  }
 
+  function copyResults() {
+    if (!result) return;
+    const lines: string[] = [];
+    if (result.issues.length) {
+      lines.push("ISSUES:", ...result.issues.map((s, i) => `  ${i + 1}. ${s}`), "");
+    }
+    if (result.risks.length) {
+      lines.push("RISKS:", ...result.risks.map((s, i) => `  ${i + 1}. ${s}`), "");
+    }
+    if (result.suggestions.length) {
+      lines.push("SUGGESTIONS:", ...result.suggestions.map((s, i) => `  ${i + 1}. ${s}`), "");
+    }
+    navigator.clipboard.writeText(lines.join("\n")).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }).catch(() => {
+      setToast("Failed: clipboard access denied");
+    });
+  }
+
+  async function doAnalysis() {
     try {
       const body: Record<string, string> = {
         problem: problem.trim(),
@@ -285,7 +328,18 @@ export default function SmartAnalysis() {
       setError(e.message ?? "Failed to run smart analysis");
     } finally {
       setLoading(false);
+      setIsRetry(false);
     }
+  }
+
+  async function runAnalysis(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canSubmit) return;
+    setIsRetry(false);
+    setLoading(true);
+    setResult(null);
+    setError(null);
+    doAnalysis();
   }
 
   async function downloadReport() {
@@ -522,8 +576,22 @@ export default function SmartAnalysis() {
 
         {/* Error */}
         {error && (
-          <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/5 text-sm text-destructive font-mono">
-            {error}
+          <div className="p-4 rounded-xl border border-destructive/30 bg-destructive/5 flex items-center justify-between gap-4">
+            <span className="text-sm text-destructive font-mono flex-1">{error}</span>
+            {canSubmit && (
+              <button
+                type="button"
+                onClick={retryAnalysis}
+                disabled={loading}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg
+                  bg-destructive/10 hover:bg-destructive/20 border border-destructive/25
+                  text-destructive text-xs font-semibold transition-all
+                  disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+                Retry
+              </button>
+            )}
           </div>
         )}
 
@@ -565,10 +633,14 @@ export default function SmartAnalysis() {
           </div>
           <div className="text-center">
             <p className="text-sm font-medium text-foreground">
-              {preview ? "Scanning image + analyzing circuit…" : "Running smart circuit analysis…"}
+              {isRetry
+                ? "Re-running analysis…"
+                : preview
+                  ? "Scanning image + analyzing circuit…"
+                  : "Running smart circuit analysis…"}
             </p>
             <p className="text-xs text-muted-foreground font-mono mt-1">
-              Diagnosing · scoring · generating improvements
+              {isRetry ? "Retrying with same inputs" : "Diagnosing · scoring · generating improvements"}
             </p>
           </div>
         </div>
@@ -581,8 +653,17 @@ export default function SmartAnalysis() {
           {/* ── Design Score Panel ── */}
           {result.score && <ScorePanel score={result.score} />}
 
-          {/* ── Download Report button ── */}
-          <div className="flex justify-end">
+          {/* ── Action buttons row ── */}
+          <div className="flex justify-end gap-2">
+            <button
+              onClick={copyResults}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl
+                bg-muted/40 hover:bg-muted/60 border border-border/50 hover:border-primary/30
+                text-muted-foreground hover:text-primary text-sm font-semibold transition-all duration-200"
+            >
+              {copied ? <CheckCircle className="w-4 h-4 text-primary" /> : <Copy className="w-4 h-4" />}
+              {copied ? "Copied!" : "Copy Results"}
+            </button>
             <button
               onClick={downloadReport}
               disabled={downloading}

@@ -22,6 +22,7 @@ from ai.score_engine import calculate_score, calculate_improved_score
 from ai.suggestion_service import get_suggestions
 from ai.unified_prompt import build_unified_prompt
 from utils.report_generator import generate_report
+from utils.sanitize import sanitize_input
 from ai.debug_prompt import build_debug_prompt
 from ai.diagnose_prompt import build_diagnose_prompt
 from ai.risk_prompt import build_risk_prompt
@@ -184,6 +185,8 @@ def health_check():
 @app.post("/quick-check", tags=["diagnosis"])
 def quick_check(body: DiagnoseRequest):
     """Returns only rule-engine checks — no AI call, instant response."""
+    body.components = sanitize_input(body.components)
+    body.description = sanitize_input(body.description)
     checks = get_rule_based_checks(body.components, body.description)
     logger.info("/quick-check | %d rule check(s) for: %s", len(checks), body.components[:60])
     return ok({"checks": checks})
@@ -192,6 +195,8 @@ def quick_check(body: DiagnoseRequest):
 @app.post("/quick-risk", tags=["risk"])
 def quick_risk(body: AnalyzeRequest):
     """Returns only rule-engine risks — no AI call, instant response."""
+    body.components = sanitize_input(body.components)
+    body.description = sanitize_input(body.description)
     risks = get_rule_based_risks(body.components, body.description)
     logger.info("/quick-risk | %d rule risk(s) for: %s", len(risks), body.components[:60])
     return ok({"risks": risks})
@@ -202,6 +207,9 @@ def quick_risk(body: AnalyzeRequest):
 @app.post("/diagnose", tags=["diagnosis"])
 def diagnose_circuit(body: DiagnoseRequest):
     """Circuit Diagnosis — returns ranked failure causes with multimeter checks."""
+    body.problem = sanitize_input(body.problem)
+    body.components = sanitize_input(body.components)
+    body.description = sanitize_input(body.description)
     logger.info(
         "POST /diagnose | problem: %s | components: %s",
         body.problem[:60], body.components[:60],
@@ -250,6 +258,8 @@ def diagnose_circuit(body: DiagnoseRequest):
 @app.post("/analyze", tags=["risk"])
 def analyze_risk(body: AnalyzeRequest):
     """Risk Analyzer — scores circuit risk 0–100, lists risks and fixes."""
+    body.components = sanitize_input(body.components)
+    body.description = sanitize_input(body.description)
     logger.info("POST /analyze | components: %s", body.components[:80])
 
     ck = _cache_key("analyze", body.components, body.description)
@@ -295,6 +305,8 @@ def analyze_risk(body: AnalyzeRequest):
 @app.post("/debug-guide", tags=["debugging"])
 def debug_guide(body: DebugGuideRequest):
     """Debug Guide Generator — step-by-step bench debugging plan."""
+    body.problem = sanitize_input(body.problem)
+    body.issues = sanitize_input(body.issues)
     logger.info("POST /debug-guide | problem: %s", body.problem[:60])
 
     ck = _cache_key("debug-guide", body.problem, body.issues)
@@ -369,6 +381,10 @@ class SuggestRequest(BaseModel):
 @app.post("/suggest", tags=["suggestions"])
 def suggest_improvements(body: SuggestRequest):
     """Smart Suggestion Engine — generates component replacements and design improvements."""
+    body.problem = sanitize_input(body.problem)
+    body.components = sanitize_input(body.components)
+    body.issues = [sanitize_input(i) for i in body.issues]
+    body.risks = [sanitize_input(r) for r in body.risks]
     logger.info(
         "POST /suggest | problem: %s | components: %s | issues: %d | risks: %d",
         body.problem[:60], body.components[:60], len(body.issues), len(body.risks),
@@ -405,6 +421,8 @@ _HISTORY_MAX = 5
 @app.post("/analyze-smart", tags=["smart"])
 def analyze_smart(body: SmartAnalysisRequest):
     """Unified Smart Analysis — combines image, problem, components, and auto-generates improvements."""
+    body.problem = sanitize_input(body.problem)
+    body.components = sanitize_input(body.components)
     has_image = body.image_data is not None
     logger.info(
         "POST /analyze-smart | has_image: %s | problem: %s | components: %s",
@@ -579,6 +597,7 @@ def analyze_image(body: ImageAnalysisRequest):
 @app.post("/component", tags=["component"])
 def component_helper(body: ComponentRequest):
     """Component Helper — returns specs, alternatives, and India availability."""
+    body.component = sanitize_input(body.component)
     logger.info("POST /component | component: %s", body.component[:60])
 
     ck = _cache_key("component", body.component.upper())
