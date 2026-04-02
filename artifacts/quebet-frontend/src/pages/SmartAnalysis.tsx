@@ -1,18 +1,27 @@
 import { useState, useRef, useCallback } from "react";
 import Layout from "@/components/Layout";
 import {
-  Zap, AlertTriangle, ShieldAlert, Wrench, BarChart2, Upload, X, ImageIcon,
+  Zap, AlertTriangle, ShieldAlert, Wrench, BarChart2, Upload, X, Rocket, ArrowRight,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL;
 const ACCEPTED = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 const MAX_MB = 10;
 
+interface Improvement {
+  problem: string;
+  suggestion: string;
+  replacement: string;
+  reason: string;
+}
+
 interface SmartResult {
   issues: string[];
   risks: string[];
   suggestions: string[];
+  improvements: Improvement[];
   confidence: string;
+  image_used?: boolean;
 }
 
 export default function SmartAnalysis() {
@@ -90,8 +99,8 @@ export default function SmartAnalysis() {
   }
 
   function trySample() {
-    setProblem("LED does not light up after connecting 5V supply");
-    setComponents("Arduino Uno, LED (red 5mm), 220Ω resistor, breadboard wires");
+    setProblem("LED does not light up after connecting 5V supply. The LM7805 runs very hot.");
+    setComponents("Arduino Uno, LED (red 5mm), 220Ω resistor, LM7805 voltage regulator, 9V battery");
   }
 
   const confidenceColor = (c: string) => {
@@ -112,13 +121,13 @@ export default function SmartAnalysis() {
           <div>
             <h1 className="text-2xl font-bold text-foreground tracking-tight">Smart Analysis</h1>
             <p className="text-sm text-muted-foreground font-mono">
-              image + description + components — unified AI diagnosis
+              image + description + components — unified AI diagnosis + improvements
             </p>
           </div>
         </div>
         <p className="text-sm text-muted-foreground max-w-2xl">
           Combine a circuit image, problem description, and component list for the most accurate
-          AI diagnosis. The image is optional but significantly improves results.
+          AI diagnosis — with automatic improvement suggestions and component replacements.
         </p>
       </div>
 
@@ -134,7 +143,7 @@ export default function SmartAnalysis() {
             value={problem}
             onChange={(e) => setProblem(e.target.value)}
             rows={3}
-            placeholder="e.g. LED does not light up after connecting 5V supply. Circuit worked yesterday but stopped after adding a new component."
+            placeholder="e.g. LED does not light up after connecting 5V supply. LM7805 regulator runs very hot."
             className="w-full px-4 py-3 bg-muted/40 border border-border rounded-lg text-sm
               text-foreground placeholder:text-muted-foreground/40 font-mono resize-none
               focus:outline-none focus:border-primary/50 focus:bg-muted/60 transition-all"
@@ -150,7 +159,7 @@ export default function SmartAnalysis() {
             type="text"
             value={components}
             onChange={(e) => setComponents(e.target.value)}
-            placeholder="e.g. Arduino Uno, LM7805, LED (red), 220Ω resistor, capacitor 100µF"
+            placeholder="e.g. Arduino Uno, LM7805, LED (red), 220Ω resistor, 9V battery"
             className="w-full px-4 py-2.5 bg-muted/40 border border-border rounded-lg text-sm
               font-mono text-foreground placeholder:text-muted-foreground/40
               focus:outline-none focus:border-primary/50 focus:bg-muted/60 transition-all"
@@ -160,7 +169,8 @@ export default function SmartAnalysis() {
         {/* Image upload */}
         <div className="space-y-1.5">
           <label className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
-            Circuit Image <span className="text-muted-foreground/50">(optional — improves accuracy)</span>
+            Circuit Image{" "}
+            <span className="text-muted-foreground/50 normal-case">(optional — improves accuracy)</span>
           </label>
 
           {!preview ? (
@@ -254,11 +264,7 @@ export default function SmartAnalysis() {
               <span
                 key={i}
                 className="w-1.5 rounded-full bg-primary animate-pulse"
-                style={{
-                  height: h,
-                  animationDelay: `${i * 0.08}s`,
-                  animationDuration: "0.8s",
-                }}
+                style={{ height: h, animationDelay: `${i * 0.08}s`, animationDuration: "0.8s" }}
               />
             ))}
           </div>
@@ -267,7 +273,7 @@ export default function SmartAnalysis() {
               {preview ? "Scanning image + analyzing circuit…" : "Running smart circuit analysis…"}
             </p>
             <p className="text-xs text-muted-foreground font-mono mt-1">
-              Cross-referencing image · problem · components
+              Diagnosing · assessing risks · generating improvements
             </p>
           </div>
         </div>
@@ -277,8 +283,8 @@ export default function SmartAnalysis() {
       {!loading && result && (
         <div className="space-y-5">
 
-          {/* Confidence */}
-          <div className="flex items-center gap-3">
+          {/* Confidence row */}
+          <div className="flex items-center gap-3 flex-wrap">
             <BarChart2 className="w-4 h-4 text-muted-foreground" />
             <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
               Confidence
@@ -286,6 +292,11 @@ export default function SmartAnalysis() {
             <span className={`text-xs font-semibold px-3 py-1 rounded-full border ${confidenceColor(result.confidence)}`}>
               {result.confidence}
             </span>
+            {result.image_used && (
+              <span className="text-xs font-mono text-primary/60 bg-primary/8 border border-primary/15 px-2 py-0.5 rounded-full ml-auto">
+                ✓ image analysed
+              </span>
+            )}
           </div>
 
           {/* Issues */}
@@ -348,33 +359,95 @@ export default function SmartAnalysis() {
           </div>
 
           {/* Suggestions */}
-          <div
-            className="rounded-xl border border-primary/20 bg-primary/5 p-5
-              hover:border-primary/35 hover:bg-primary/8 transition-all duration-200
-              hover:shadow-[0_0_20px_rgba(15,184,102,0.07)]"
-          >
-            <div className="flex items-center gap-2.5 mb-4">
-              <Wrench className="w-4 h-4 text-primary shrink-0" />
-              <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">Suggestions</h2>
-              <span className="ml-auto text-xs font-mono text-primary/60 bg-primary/10 px-2 py-0.5 rounded-full">
-                {result.suggestions.length}
-              </span>
-            </div>
-            {result.suggestions.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No suggestions generated.</p>
-            ) : (
+          {result.suggestions.length > 0 && (
+            <div
+              className="rounded-xl border border-cyan-500/20 bg-cyan-500/5 p-5
+                hover:border-cyan-500/35 hover:bg-cyan-500/8 transition-all duration-200
+                hover:shadow-[0_0_20px_rgba(13,207,207,0.07)]"
+            >
+              <div className="flex items-center gap-2.5 mb-4">
+                <Wrench className="w-4 h-4 text-cyan-400 shrink-0" />
+                <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">Suggestions</h2>
+                <span className="ml-auto text-xs font-mono text-cyan-400/70 bg-cyan-500/10 px-2 py-0.5 rounded-full">
+                  {result.suggestions.length}
+                </span>
+              </div>
               <ul className="space-y-3">
                 {result.suggestions.map((sug, i) => (
                   <li key={i} className="flex items-start gap-2.5 text-sm">
-                    <span className="mt-0.5 text-xs font-mono text-primary/60 w-5 shrink-0">
+                    <span className="mt-0.5 text-xs font-mono text-cyan-400/60 w-5 shrink-0">
                       {String(i + 1).padStart(2, "0")}
                     </span>
                     <span className="text-muted-foreground leading-snug">{sug}</span>
                   </li>
                 ))}
               </ul>
-            )}
-          </div>
+            </div>
+          )}
+
+          {/* ── Improvements (Smart Suggestion Engine) ── */}
+          {result.improvements && result.improvements.length > 0 && (
+            <div
+              className="rounded-xl border border-primary/25 bg-primary/5 p-5
+                hover:border-primary/40 hover:bg-primary/8 transition-all duration-200
+                hover:shadow-[0_0_24px_rgba(15,184,102,0.10)]"
+            >
+              <div className="flex items-center gap-2.5 mb-5">
+                <Rocket className="w-4 h-4 text-primary shrink-0" />
+                <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">
+                  Improvements
+                </h2>
+                <span className="ml-auto text-xs font-mono text-primary/60 bg-primary/10 px-2 py-0.5 rounded-full">
+                  {result.improvements.length}
+                </span>
+              </div>
+
+              <div className="space-y-4">
+                {result.improvements.map((imp, i) => (
+                  <div
+                    key={i}
+                    className="rounded-lg border border-primary/10 bg-background/40 p-4 space-y-3
+                      hover:border-primary/25 hover:bg-primary/5 transition-all duration-150"
+                  >
+                    {/* Header row */}
+                    <div className="flex items-start gap-2.5">
+                      <span className="text-xs font-mono text-primary/50 w-5 shrink-0 mt-0.5">
+                        {String(i + 1).padStart(2, "0")}
+                      </span>
+                      <p className="text-sm text-muted-foreground leading-snug flex-1">
+                        <span className="text-foreground/70 font-medium">Problem: </span>
+                        {imp.problem}
+                      </p>
+                    </div>
+
+                    {/* Suggestion → Replacement */}
+                    <div className="ml-7 space-y-2">
+                      <div className="flex items-start gap-2 text-sm">
+                        <ArrowRight className="w-3.5 h-3.5 text-primary/60 shrink-0 mt-0.5" />
+                        <span className="text-muted-foreground leading-snug">{imp.suggestion}</span>
+                      </div>
+
+                      {imp.replacement && (
+                        <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md
+                          bg-primary/10 border border-primary/20">
+                          <span className="text-xs text-muted-foreground font-mono">Replace with</span>
+                          <span className="text-xs font-bold text-primary font-mono">
+                            {imp.replacement}
+                          </span>
+                        </div>
+                      )}
+
+                      {imp.reason && (
+                        <p className="text-xs text-muted-foreground/70 leading-snug italic">
+                          {imp.reason}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
         </div>
       )}

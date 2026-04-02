@@ -146,6 +146,22 @@ Dark circuit-board theme. Green primary (#32C878 region). Color-coded results:
 - Red = issues/errors, Amber = risks/warnings, Green = fixes/steps
 - Components in `src/components/`: Layout, Spinner, ErrorBox, FormField
 
+### Smart Suggestion Engine (added 2026-04)
+New `POST /suggest` endpoint and auto-improvement integration in `/analyze-smart`.
+
+**Key engineering finding:** `gpt-5-mini` silently returns `None` content when asked to produce nested JSON arrays of objects. Solution: use `gpt-4o` (`call_ai_strong`) for the suggestion engine. This is explicitly a text-only call (no image), just using the more capable model.
+
+**New files:**
+- `ai/suggestion_prompt.py` — `_build_suggest_prompt(problem, components, issues, risks)` produces a concise user-only prompt for improvements
+- `ai/suggestion_service.py` — `get_suggestions()` calls `call_ai_strong` (gpt-4o) and normalises results
+- `ai/ai_service.py` — added `call_ai_strong(prompt)` public function using `VISION_MODEL` for text-only complex JSON generation; also added `call_ai_structured()` (unused but available)
+
+**Architecture:**
+- `/analyze-smart`: two sequential AI calls — (1) gpt-5-mini for diagnosis (issues/risks/suggestions/confidence), (2) gpt-4o for improvements. Suggestions step is best-effort (non-fatal). Express timeout: 180s.
+- `/suggest`: standalone endpoint, single gpt-4o call. Express timeout: 60s.
+
+**Frontend:** `SmartAnalysis.tsx` — added Improvements section after Suggestions. Each improvement card shows: numbered problem → ArrowRight + suggestion → green "Replace with" badge with bold part number → italic reason. Section is conditionally rendered when `improvements.length > 0`. Also added "✓ image analysed" badge in confidence row.
+
 ### Unified Smart Analysis Feature (added 2026-04)
 Route: `/smart` — combines problem description + component list + optional image into one AI call.
 

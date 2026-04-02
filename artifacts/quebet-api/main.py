@@ -18,6 +18,7 @@ from pydantic import BaseModel, field_validator
 from ai.ai_service import call_ai, call_ai_with_image
 from ai.component_service import get_component_info
 from ai.image_service import analyse_circuit_image, prepare_image
+from ai.suggestion_service import get_suggestions
 from ai.unified_prompt import build_unified_prompt
 from ai.debug_prompt import build_debug_prompt
 from ai.diagnose_prompt import build_diagnose_prompt
@@ -349,17 +350,60 @@ class SmartAnalysisRequest(BaseModel):
         return v
 
 
+class SuggestRequest(BaseModel):
+    problem: str
+    components: str
+    issues: list[str] = []
+    risks: list[str] = []
+
+    @field_validator("problem", "components")
+    @classmethod
+    def not_empty(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("Field must not be empty")
+        return v.strip()
+
+
+@app.post("/suggest", tags=["suggestions"])
+def suggest_improvements(body: SuggestRequest):
+    """Smart Suggestion Engine — generates component replacements and design improvements."""
+    logger.info(
+        "POST /suggest | problem: %s | components: %s | issues: %d | risks: %d",
+        body.problem[:60], body.components[:60], len(body.issues), len(body.risks),
+    )
+
+    try:
+        improvements = get_suggestions(
+            body.problem, body.components, body.issues, body.risks
+        )
+    except TimeoutError as exc:
+        logger.error("Timeout on /suggest: %s", exc)
+        return JSONResponse(status_code=504, content=err("AI request timed out — please retry"))
+    except ValueError as exc:
+        logger.error("Parse error on /suggest: %s", exc)
+        return JSONResponse(status_code=502, content=err(f"AI returned invalid response: {exc}"))
+    except RuntimeError as exc:
+        logger.error("API failure on /suggest: %s", exc)
+        return JSONResponse(status_code=502, content=err(f"AI service error: {exc}"))
+    except Exception as exc:
+        logger.exception("Unexpected error on /suggest")
+        return JSONResponse(status_code=500, content=err(f"Unexpected error: {exc}"))
+
+    logger.info("/suggest complete — %d improvements", len(improvements))
+    return ok({"improvements": improvements})
+
+
 @app.post("/analyze-smart", tags=["smart"])
 def analyze_smart(body: SmartAnalysisRequest):
-    """Unified Smart Analysis — combines image, problem description, and component list for AI diagnosis."""
+    """Unified Smart Analysis — combines image, problem, components, and auto-generates improvements."""
     has_image = body.image_data is not None
     logger.info(
         "POST /analyze-smart | has_image: %s | problem: %s | components: %s",
         has_image, body.problem[:60], body.components[:60],
     )
 
+    # --- Step 1: core smart analysis ---
     prompt = build_unified_prompt(body.problem, body.components)
-
     try:
         if has_image:
             processed_image = prepare_image(body.image_data)  # type: ignore[arg-type]
@@ -370,27 +414,39 @@ def analyze_smart(body: SmartAnalysisRequest):
         logger.warning("Validation error on /analyze-smart: %s", exc)
         return JSONResponse(status_code=422, content=err(str(exc)))
     except TimeoutError as exc:
-        logger.error("Timeout on /analyze-smart: %s", exc)
+        logger.error("Timeout on /analyze-smart (analysis): %s", exc)
         return JSONResponse(status_code=504, content=err("AI request timed out — please retry"))
     except RuntimeError as exc:
-        logger.error("API failure on /analyze-smart: %s", exc)
+        logger.error("API failure on /analyze-smart (analysis): %s", exc)
         return JSONResponse(status_code=502, content=err(f"AI service error: {exc}"))
     except Exception as exc:
-        logger.exception("Unexpected error on /analyze-smart")
+        logger.exception("Unexpected error on /analyze-smart (analysis)")
         return JSONResponse(status_code=500, content=err(f"Unexpected error: {exc}"))
 
+    issues = raw_result.get("issues", [])
+    risks = raw_result.get("risks", [])
+
+    # --- Step 2: generate improvements using gpt-4o (best-effort, non-fatal) ---
+    improvements: list[dict] = []
+    try:
+        improvements = get_suggestions(body.problem, body.components, issues, risks)
+        logger.info("/analyze-smart → %d improvements generated", len(improvements))
+    except Exception as exc:
+        logger.warning("/analyze-smart suggestion step failed (non-fatal): %s", exc)
+
     result = {
-        "issues": raw_result.get("issues", []),
-        "risks": raw_result.get("risks", []),
+        "issues": issues,
+        "risks": risks,
         "suggestions": raw_result.get("suggestions", []),
+        "improvements": improvements,
         "confidence": raw_result.get("confidence", "Low — insufficient data"),
         "image_used": has_image,
     }
 
     logger.info(
-        "/analyze-smart complete | issues: %d | risks: %d | suggestions: %d | confidence: %s",
+        "/analyze-smart complete | issues: %d | risks: %d | suggestions: %d | improvements: %d",
         len(result["issues"]), len(result["risks"]),
-        len(result["suggestions"]), result["confidence"][:40],
+        len(result["suggestions"]), len(result["improvements"]),
     )
     return ok(result)
 

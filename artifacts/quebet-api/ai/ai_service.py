@@ -101,6 +101,143 @@ def _ai_vision_call(image_data_url: str, prompt: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Public API — call_ai_strong()  (uses gpt-4o, text-only, for complex JSON)
+# ---------------------------------------------------------------------------
+def call_ai_strong(prompt: str) -> dict:
+    """
+    Sends a prompt to gpt-4o (text-only, no image) and returns a parsed Python dict.
+    Use when gpt-5-mini refuses to produce complex nested JSON.
+
+    Raises:
+      ValueError  — invalid JSON after retries
+      TimeoutError — request timed out
+      RuntimeError — API failure
+    """
+    logger.info("→ Strong AI request (gpt-4o) | prompt length: %d chars", len(prompt))
+
+    messages = [{"role": "user", "content": prompt}]
+
+    try:
+        response = client.chat.completions.create(
+            model=VISION_MODEL,   # gpt-4o — handles nested JSON reliably
+            messages=messages,
+            max_completion_tokens=2000,
+            timeout=TIMEOUT_SECONDS,
+        )
+        raw = response.choices[0].message.content or ""
+    except Exception as exc:
+        err_msg = str(exc).lower()
+        if "timeout" in err_msg or "timed out" in err_msg:
+            raise TimeoutError(f"Strong AI request timed out after {TIMEOUT_SECONDS}s") from exc
+        raise RuntimeError(f"Strong AI API failure: {exc}") from exc
+
+    logger.info("← Strong AI response | length: %d chars", len(raw))
+
+    parsed = _try_parse_json(raw)
+    if parsed is not None:
+        logger.info("✓ Strong AI JSON parsed successfully")
+        return parsed
+
+    # Fix broken JSON
+    fix_prompt = (
+        "The text below was supposed to be valid JSON but failed to parse.\n"
+        "Fix any syntax errors and return ONLY the corrected JSON object.\n"
+        "Do NOT include explanation, markdown, or any text outside the JSON.\n\n"
+        f"Broken text:\n{raw}"
+    )
+    try:
+        fix_response = client.chat.completions.create(
+            model=VISION_MODEL,
+            messages=[{"role": "user", "content": fix_prompt}],
+            max_completion_tokens=2000,
+            timeout=TIMEOUT_SECONDS,
+        )
+        retry_raw = fix_response.choices[0].message.content or ""
+    except Exception as exc:
+        raise RuntimeError(f"Strong AI retry failed: {exc}") from exc
+
+    parsed_retry = _try_parse_json(retry_raw)
+    if parsed_retry is not None:
+        logger.info("✓ Strong AI JSON recovered on retry")
+        return parsed_retry
+
+    raise ValueError(
+        f"Strong AI returned invalid JSON after two attempts. "
+        f"Last response (truncated): {retry_raw[:400]}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Public API — call_ai_structured()  (system + user message pair)
+# ---------------------------------------------------------------------------
+def call_ai_structured(system_message: str, user_message: str) -> dict:
+    """
+    Sends a system + user message pair to the AI and returns a parsed Python dict.
+    Use this when the model ignores a single user prompt — the system message
+    primes the model to produce structured output reliably.
+
+    Raises:
+      ValueError  — invalid JSON after retries
+      TimeoutError — request timed out
+      RuntimeError — API failure
+    """
+    messages = [
+        {"role": "system", "content": system_message},
+        {"role": "user", "content": user_message},
+    ]
+
+    logger.info(
+        "→ Structured AI request | system: %d chars | user: %d chars",
+        len(system_message), len(user_message),
+    )
+
+    try:
+        raw = _ai_call(messages)
+    except Exception as exc:
+        err_msg = str(exc).lower()
+        if "timeout" in err_msg or "timed out" in err_msg:
+            raise TimeoutError(f"AI request timed out after {TIMEOUT_SECONDS}s") from exc
+        raise RuntimeError(f"AI API failure: {exc}") from exc
+
+    logger.info("← Structured AI response | length: %d chars", len(raw))
+
+    if not raw.strip():
+        logger.warning("⚠ Empty response on structured call — retrying")
+        try:
+            raw = _ai_call(messages)
+        except Exception as exc:
+            raise RuntimeError(f"AI retry failed: {exc}") from exc
+        logger.info("← Retry response | length: %d chars", len(raw))
+
+    parsed = _try_parse_json(raw)
+    if parsed is not None:
+        logger.info("✓ Structured JSON parsed successfully")
+        return parsed
+
+    # Attempt JSON fix
+    fix_prompt = (
+        "The text below was supposed to be valid JSON but failed to parse.\n"
+        "Fix any syntax errors and return ONLY the corrected JSON object.\n"
+        "Do NOT include explanation, markdown, or any text outside the JSON.\n\n"
+        f"Broken text:\n{raw}"
+    )
+    try:
+        retry_raw = _ai_call([{"role": "user", "content": fix_prompt}])
+    except Exception as exc:
+        raise RuntimeError(f"AI JSON-fix call failed: {exc}") from exc
+
+    parsed_retry = _try_parse_json(retry_raw)
+    if parsed_retry is not None:
+        logger.info("✓ JSON recovered on structured retry")
+        return parsed_retry
+
+    raise ValueError(
+        f"Structured AI returned invalid JSON after two attempts. "
+        f"Last response (truncated): {retry_raw[:400]}"
+    )
+
+
+# ---------------------------------------------------------------------------
 # Public API — call_ai()   (text-only, existing endpoints)
 # ---------------------------------------------------------------------------
 def call_ai(prompt: str) -> dict:
