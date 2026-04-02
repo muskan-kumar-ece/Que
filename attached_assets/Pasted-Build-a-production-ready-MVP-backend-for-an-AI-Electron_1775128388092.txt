@@ -1,0 +1,133 @@
+Build a production-ready MVP backend for an "AI Electronics Engineer" using FastAPI.
+
+GOAL:
+Create an API system that helps users diagnose circuit issues, analyze risks, and generate debugging steps like a real electronics engineer.
+
+---
+
+CORE FEATURES TO IMPLEMENT:
+
+1. Circuit Diagnosis API
+
+- Endpoint: POST /diagnose
+- Input:
+  {
+  "problem": string,
+  "components": string,
+  "description": string
+  }
+- Output:
+  - issues (ranked)
+  - checks (step-by-step)
+  - confidence
+
+---
+
+2. Risk Analyzer API
+
+- Endpoint: POST /analyze
+- Input:
+  {
+  "components": string,
+  "description": string
+  }
+- Output:
+  - score (0–100)
+  - risks
+  - fixes
+
+---
+
+3. Debug Guide API
+
+- Endpoint: POST /debug-guide
+- Input:
+  {
+  "problem": string,
+  "issues": string
+  }
+- Output:
+  - step-by-step debugging plan
+
+---
+
+---
+
+TECH STACK:
+
+- FastAPI
+- OpenAI API (gpt-4o-mini)
+- Python
+- Pydantic for request validation
+- python-dotenv for environment variables
+
+---
+
+PROJECT STRUCTURE:
+
+main.py
+ai/
+diagnose_prompt.py
+risk_prompt.py
+debug_prompt.py
+ai_service.py
+.env
+
+---
+
+REQUIREMENTS:
+
+1. Use clean modular structure (separate prompts and AI logic)
+2. All prompts must return STRICT JSON format
+3. Add input validation (no empty fields)
+4. Use low temperature (0.2–0.3) for consistent output
+5. Do NOT return plain text — enforce JSON responses
+6. Add basic error handling for API failures
+7. Keep code beginner-friendly but clean
+
+---
+
+PROMPT DESIGN REQUIREMENTS:
+
+Each feature must use a structured prompt with:
+
+- Role: expert electronics engineer
+- Clear instructions
+- Strict JSON output schema
+
+---
+
+EXAMPLE PROMPT STYLE:
+
+"You are an expert electronics engineer.
+
+Analyze the circuit problem.
+
+Return STRICT JSON:
+{
+"issues": [],
+"checks": [],
+"confidence": ""
+}"
+
+---
+
+EXTRA:
+
+- Add a root "/" route for health check
+- Add comments in code explaining each part
+- Make sure APIs are testable via /docs (Swagger UI)
+
+---
+
+IMPORTANT:
+
+This is an MVP — do NOT over-engineer.
+Do NOT add databases, Redis, or complex infrastructure.
+Focus on working AI endpoints only.
+
+---
+
+OUTPUT:
+
+Generate complete working code for all files.

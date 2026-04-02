@@ -94,3 +94,35 @@ Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHea
 ### `scripts` (`@workspace/scripts`)
 
 Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.
+
+## QUEBET — AI Electronics Engineer API
+
+Python FastAPI backend at `artifacts/quebet-api/`. Runs on port 8000 via the "QUEBET API" workflow.
+
+### Stack
+- **Language**: Python 3.11
+- **Framework**: FastAPI + Uvicorn
+- **AI**: OpenAI via Replit AI Integrations (`AI_INTEGRATIONS_OPENAI_BASE_URL` + `AI_INTEGRATIONS_OPENAI_API_KEY`)
+- **Model**: gpt-5-mini
+- **Validation**: Pydantic
+
+### Endpoints
+- `GET /` — health check
+- `POST /diagnose` — circuit fault diagnosis (ranked issues + checks)
+- `POST /analyze` — risk analysis (score 0–100, risks, fixes)
+- `POST /debug-guide` — step-by-step bench debug plan
+- `GET /docs` — Swagger UI (auto-generated)
+
+### Structure
+```
+artifacts/quebet-api/
+├── main.py              # FastAPI app, routes, Pydantic models
+└── ai/
+    ├── ai_service.py    # OpenAI client + call_ai()
+    ├── diagnose_prompt.py
+    ├── risk_prompt.py
+    └── debug_prompt.py
+```
+
+### Running
+The "QUEBET API" workflow runs: `cd artifacts/quebet-api && PORT=8000 python main.py`
