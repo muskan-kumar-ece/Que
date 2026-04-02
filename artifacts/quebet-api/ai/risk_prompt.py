@@ -20,8 +20,9 @@ Instructions:
 - Suggest concrete fixes for each risk
 - Be specific to the components listed — no generic filler advice
 
-Return STRICT JSON only. No markdown, no explanation, no extra text outside the JSON:
+IMPORTANT: Return ONLY valid JSON. Do not include any explanation, markdown, code fences, or any text outside the JSON object. Your entire response must be a single parseable JSON object.
 
+Required JSON structure:
 {{
   "score": 42,
   "risks": [

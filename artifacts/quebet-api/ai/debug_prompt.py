@@ -19,11 +19,12 @@ Instructions:
 - Include pass/fail criteria for each step
 - If a step fails, indicate what it means and what to check next
 
-Return STRICT JSON only. No markdown, no explanation, no extra text outside the JSON:
+IMPORTANT: Return ONLY valid JSON. Do not include any explanation, markdown, code fences, or any text outside the JSON object. Your entire response must be a single parseable JSON object.
 
+Required JSON structure:
 {{
   "title": "Debug Guide: <brief circuit name>",
-  "estimated_time": "e.g., 30–60 minutes",
+  "estimated_time": "e.g., 30-60 minutes",
   "tools_needed": ["multimeter", "oscilloscope", "etc."],
   "steps": [
     {{

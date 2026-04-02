@@ -23,8 +23,9 @@ Instructions:
 - Suggest specific checks using tools like multimeter, oscilloscope, or logic analyzer
 - Avoid generic advice — be precise and component-specific
 
-Return STRICT JSON only. No markdown, no explanation, no extra text outside the JSON:
+IMPORTANT: Return ONLY valid JSON. Do not include any explanation, markdown, code fences, or any text outside the JSON object. Your entire response must be a single parseable JSON object.
 
+Required JSON structure:
 {{
   "issues": [
     {{
@@ -39,5 +40,5 @@ Return STRICT JSON only. No markdown, no explanation, no extra text outside the 
       "expected_result": "what a healthy circuit should show (e.g., 3.3V ±5%)"
     }}
   ],
-  "confidence": "high/medium/low with one sentence explaining your confidence level"
+  "confidence": "high/medium/low — one sentence explaining your confidence level"
 }}"""
