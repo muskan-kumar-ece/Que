@@ -17,6 +17,7 @@ from pydantic import BaseModel, field_validator
 
 from ai.ai_service import call_ai
 from ai.component_service import get_component_info
+from ai.image_service import analyse_circuit_image
 from ai.debug_prompt import build_debug_prompt
 from ai.diagnose_prompt import build_diagnose_prompt
 from ai.risk_prompt import build_risk_prompt
@@ -322,6 +323,54 @@ def debug_guide(body: DebugGuideRequest):
     logger.info("/debug-guide complete — %d steps", len(ai_result.get("steps", [])))
     _cache_set(ck, ai_result)
     return ok(ai_result)
+
+
+class ImageAnalysisRequest(BaseModel):
+    image_data: str
+    filename: str = "circuit.jpg"
+
+    @field_validator("image_data")
+    @classmethod
+    def validate_image(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("image_data must not be empty")
+        if not v.startswith("data:image/"):
+            raise ValueError("image_data must be a valid base64 data URL starting with data:image/")
+        return v
+
+    @field_validator("filename")
+    @classmethod
+    def validate_filename(cls, v: str) -> str:
+        return v.strip() or "circuit.jpg"
+
+
+@app.post("/analyze-image", tags=["image"])
+def analyze_image(body: ImageAnalysisRequest):
+    """Image-Based Circuit Analysis — identifies components, issues, and observations via AI vision."""
+    logger.info("POST /analyze-image | filename: %s", body.filename[:80])
+
+    try:
+        result = analyse_circuit_image(body.image_data)
+    except ValueError as exc:
+        logger.warning("Validation error on /analyze-image: %s", exc)
+        return JSONResponse(status_code=422, content=err(str(exc)))
+    except TimeoutError as exc:
+        logger.error("Timeout on /analyze-image: %s", exc)
+        return JSONResponse(status_code=504, content=err("AI request timed out — please retry"))
+    except RuntimeError as exc:
+        logger.error("API failure on /analyze-image: %s", exc)
+        return JSONResponse(status_code=502, content=err(f"AI service error: {exc}"))
+    except Exception as exc:
+        logger.exception("Unexpected error on /analyze-image")
+        return JSONResponse(status_code=500, content=err(f"Unexpected error: {exc}"))
+
+    logger.info(
+        "/analyze-image complete | components: %d | issues: %d | observations: %d",
+        len(result.get("components_detected", [])),
+        len(result.get("issues", [])),
+        len(result.get("observations", [])),
+    )
+    return ok(result)
 
 
 @app.post("/component", tags=["component"])

@@ -22,7 +22,8 @@ client = OpenAI(
 )
 
 MODEL = "gpt-5-mini"
-TIMEOUT_SECONDS = 120  # generous timeout for complex circuit analysis
+VISION_MODEL = "gpt-4o"          # vision-capable model for image analysis
+TIMEOUT_SECONDS = 120             # generous timeout for complex analysis
 
 
 # ---------------------------------------------------------------------------
@@ -52,7 +53,7 @@ def _try_parse_json(raw: str) -> dict | None:
 
 
 # ---------------------------------------------------------------------------
-# Internal helper — one raw AI call
+# Internal helper — one raw AI call (text only)
 # ---------------------------------------------------------------------------
 def _ai_call(messages: list[dict]) -> str:
     """Sends messages to the AI and returns raw string content."""
@@ -66,7 +67,41 @@ def _ai_call(messages: list[dict]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Public API — call_ai()
+# Internal helper — one raw AI call with vision (image + text)
+# ---------------------------------------------------------------------------
+def _ai_vision_call(image_data_url: str, prompt: str) -> str:
+    """
+    Sends an image (as a base64 data URL) together with a text prompt
+    to the vision-capable model and returns raw string content.
+    """
+    response = client.chat.completions.create(
+        model=VISION_MODEL,
+        messages=[
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "image_url",
+                        "image_url": {
+                            "url": image_data_url,
+                            "detail": "high",
+                        },
+                    },
+                    {
+                        "type": "text",
+                        "text": prompt,
+                    },
+                ],
+            }
+        ],
+        max_completion_tokens=2000,
+        timeout=TIMEOUT_SECONDS,
+    )
+    return response.choices[0].message.content or ""
+
+
+# ---------------------------------------------------------------------------
+# Public API — call_ai()   (text-only, existing endpoints)
 # ---------------------------------------------------------------------------
 def call_ai(prompt: str) -> dict:
     """
@@ -131,5 +166,76 @@ def call_ai(prompt: str) -> dict:
     logger.error("✗ JSON could not be recovered after retry")
     raise ValueError(
         f"AI returned invalid JSON after two attempts. "
+        f"Last response (truncated): {retry_raw[:400]}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Public API — call_ai_with_image()   (vision endpoint)
+# ---------------------------------------------------------------------------
+def call_ai_with_image(image_data_url: str, prompt: str) -> dict:
+    """
+    Sends an image data URL + prompt to the vision model and returns a parsed dict.
+
+    Args:
+        image_data_url: Full data URL, e.g. "data:image/jpeg;base64,/9j/4AAQ..."
+        prompt:         Text instructions for the vision model.
+
+    Flow:
+      1. Send image + prompt, try to parse JSON response.
+      2. If parse fails, retry with a JSON-fix prompt (text-only model).
+      3. If still fails, raise ValueError.
+
+    Raises:
+      ValueError  — invalid JSON after retries
+      TimeoutError — request timed out
+      RuntimeError — API failure
+    """
+    logger.info(
+        "→ Incoming vision AI request | image size: %d chars | prompt: %d chars",
+        len(image_data_url), len(prompt),
+    )
+
+    # --- Attempt 1: vision call ---
+    try:
+        raw = _ai_vision_call(image_data_url, prompt)
+    except Exception as exc:
+        err_msg = str(exc).lower()
+        if "timeout" in err_msg or "timed out" in err_msg:
+            logger.error("Vision AI request timed out after %ds", TIMEOUT_SECONDS)
+            raise TimeoutError(f"Vision AI request timed out after {TIMEOUT_SECONDS}s") from exc
+        logger.error("Vision AI API call failed: %s", exc)
+        raise RuntimeError(f"Vision AI API failure: {exc}") from exc
+
+    logger.info("← Vision AI response received | length: %d chars", len(raw))
+
+    parsed = _try_parse_json(raw)
+    if parsed is not None:
+        logger.info("✓ Vision JSON parsed on first attempt")
+        return parsed
+
+    # --- Attempt 2: fix broken JSON (text-only model) ---
+    logger.warning("⚠ Vision parse failed — retrying with JSON-fix prompt")
+    fix_prompt = (
+        "The text below was supposed to be valid JSON but failed to parse.\n"
+        "Fix any syntax errors and return ONLY the corrected JSON object.\n"
+        "Do NOT include explanation, markdown, or any text outside the JSON.\n\n"
+        f"Broken text:\n{raw}"
+    )
+
+    try:
+        retry_raw = _ai_call([{"role": "user", "content": fix_prompt}])
+    except Exception as exc:
+        logger.error("Vision retry call failed: %s", exc)
+        raise RuntimeError(f"Vision AI retry call failed: {exc}") from exc
+
+    parsed_retry = _try_parse_json(retry_raw)
+    if parsed_retry is not None:
+        logger.info("✓ Vision JSON recovered on retry")
+        return parsed_retry
+
+    logger.error("✗ Vision JSON could not be recovered after retry")
+    raise ValueError(
+        f"Vision AI returned invalid JSON after two attempts. "
         f"Last response (truncated): {retry_raw[:400]}"
     )

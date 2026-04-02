@@ -41,4 +41,7 @@ router.post("/debug-guide", (req, res) => proxyPost("/debug-guide", req, res, 12
 // Component Helper (DB lookup is instant, AI fallback up to 60s)
 router.post("/component", (req, res) => proxyPost("/component", req, res, 60_000));
 
+// Image analysis (base64 JSON — vision model, up to 90s)
+router.post("/analyze-image", (req, res) => proxyPost("/analyze-image", req, res, 90_000));
+
 export default router;

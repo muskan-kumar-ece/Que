@@ -146,6 +146,21 @@ Dark circuit-board theme. Green primary (#32C878 region). Color-coded results:
 - Red = issues/errors, Amber = risks/warnings, Green = fixes/steps
 - Components in `src/components/`: Layout, Spinner, ErrorBox, FormField
 
+### Image-Based Circuit Analysis Feature (added 2026-04)
+Route: `/image` — drag & drop a circuit/PCB/schematic image for AI vision analysis.
+
+**Backend files:**
+- `artifacts/quebet-api/ai/image_prompt.py` — `build_image_analysis_prompt()` — strict JSON-only prompt for the vision model.
+- `artifacts/quebet-api/ai/image_service.py` — `analyse_circuit_image(image_data_url)` — validates mime type (jpeg/png/webp only), rejects >10MB, resizes to max 1280px with Pillow, calls vision AI.
+- `artifacts/quebet-api/ai/ai_service.py` — added `call_ai_with_image(image_data_url, prompt)` using `gpt-4o` vision model; added `_ai_vision_call()` internal helper.
+- `artifacts/quebet-api/main.py` — `POST /analyze-image` endpoint; accepts JSON `{ image_data, filename }`; no caching (images are unique); full validation and error handling.
+
+**Design note:** Frontend converts image to base64 data URL via FileReader and POSTs JSON. This avoids multipart complexity in the Express proxy — all existing proxy infrastructure works unchanged.
+
+**Express proxy:** `artifacts/api-server/src/routes/quebet.ts` — `/analyze-image` route with 90s timeout.
+
+**Frontend:** `artifacts/quebet-frontend/src/pages/ImageAnalysis.tsx` — drag & drop zone, file picker, image preview with clear button, animated loading (5-bar pulse), result cards: Components Detected (green), Issues (red/gray), Observations (cyan).
+
 ### Component Helper Feature (added 2026-04)
 Route: `/component` — lets users look up any electronics component by name.
 
