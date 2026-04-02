@@ -146,6 +146,18 @@ Dark circuit-board theme. Green primary (#32C878 region). Color-coded results:
 - Red = issues/errors, Amber = risks/warnings, Green = fixes/steps
 - Components in `src/components/`: Layout, Spinner, ErrorBox, FormField
 
+### Unified Smart Analysis Feature (added 2026-04)
+Route: `/smart` — combines problem description + component list + optional image into one AI call.
+
+**Backend files:**
+- `artifacts/quebet-api/ai/unified_prompt.py` — `build_unified_prompt(problem, components)` — 4-step structured prompt: image scan → problem correlation → component risk assessment → synthesis. Returns JSON with issues/risks/suggestions/confidence.
+- `artifacts/quebet-api/main.py` — `POST /analyze-smart`; `image_data` is optional; if provided → vision model (`gpt-4o`) via `call_ai_with_image`; if absent → text model via `call_ai`. Response includes `image_used` flag. No caching (dynamic inputs).
+- `artifacts/quebet-api/ai/image_service.py` — added `prepare_image()` public function (extracted from `analyse_circuit_image`) for reuse by the smart endpoint.
+
+**Express proxy:** `/analyze-smart` route with 90s timeout.
+
+**Frontend:** `artifacts/quebet-frontend/src/pages/SmartAnalysis.tsx` — textarea for problem, text input for components, inline drag & drop image upload (image optional but labeled as accuracy booster), 10-bar oscilloscope-style loading animation, 4 result cards: Issues (red), Risks (amber), Suggestions (green), Confidence badge (color-coded High/Medium/Low). Try Sample pre-fills LED problem + Arduino components.
+
 ### Image-Based Circuit Analysis Feature (added 2026-04)
 Route: `/image` — drag & drop a circuit/PCB/schematic image for AI vision analysis.
 

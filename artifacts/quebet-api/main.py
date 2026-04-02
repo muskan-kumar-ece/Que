@@ -15,9 +15,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, field_validator
 
-from ai.ai_service import call_ai
+from ai.ai_service import call_ai, call_ai_with_image
 from ai.component_service import get_component_info
-from ai.image_service import analyse_circuit_image
+from ai.image_service import analyse_circuit_image, prepare_image
+from ai.unified_prompt import build_unified_prompt
 from ai.debug_prompt import build_debug_prompt
 from ai.diagnose_prompt import build_diagnose_prompt
 from ai.risk_prompt import build_risk_prompt
@@ -323,6 +324,75 @@ def debug_guide(body: DebugGuideRequest):
     logger.info("/debug-guide complete — %d steps", len(ai_result.get("steps", [])))
     _cache_set(ck, ai_result)
     return ok(ai_result)
+
+
+class SmartAnalysisRequest(BaseModel):
+    problem: str
+    components: str
+    image_data: str | None = None
+    filename: str = "circuit.jpg"
+
+    @field_validator("problem", "components")
+    @classmethod
+    def not_empty(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("Field must not be empty")
+        return v.strip()
+
+    @field_validator("image_data", mode="before")
+    @classmethod
+    def validate_image_optional(cls, v):
+        if v is None or v == "":
+            return None
+        if not isinstance(v, str) or not v.startswith("data:image/"):
+            raise ValueError("image_data must be a valid base64 data URL starting with data:image/")
+        return v
+
+
+@app.post("/analyze-smart", tags=["smart"])
+def analyze_smart(body: SmartAnalysisRequest):
+    """Unified Smart Analysis — combines image, problem description, and component list for AI diagnosis."""
+    has_image = body.image_data is not None
+    logger.info(
+        "POST /analyze-smart | has_image: %s | problem: %s | components: %s",
+        has_image, body.problem[:60], body.components[:60],
+    )
+
+    prompt = build_unified_prompt(body.problem, body.components)
+
+    try:
+        if has_image:
+            processed_image = prepare_image(body.image_data)  # type: ignore[arg-type]
+            raw_result = call_ai_with_image(processed_image, prompt)
+        else:
+            raw_result = call_ai(prompt)
+    except ValueError as exc:
+        logger.warning("Validation error on /analyze-smart: %s", exc)
+        return JSONResponse(status_code=422, content=err(str(exc)))
+    except TimeoutError as exc:
+        logger.error("Timeout on /analyze-smart: %s", exc)
+        return JSONResponse(status_code=504, content=err("AI request timed out — please retry"))
+    except RuntimeError as exc:
+        logger.error("API failure on /analyze-smart: %s", exc)
+        return JSONResponse(status_code=502, content=err(f"AI service error: {exc}"))
+    except Exception as exc:
+        logger.exception("Unexpected error on /analyze-smart")
+        return JSONResponse(status_code=500, content=err(f"Unexpected error: {exc}"))
+
+    result = {
+        "issues": raw_result.get("issues", []),
+        "risks": raw_result.get("risks", []),
+        "suggestions": raw_result.get("suggestions", []),
+        "confidence": raw_result.get("confidence", "Low — insufficient data"),
+        "image_used": has_image,
+    }
+
+    logger.info(
+        "/analyze-smart complete | issues: %d | risks: %d | suggestions: %d | confidence: %s",
+        len(result["issues"]), len(result["risks"]),
+        len(result["suggestions"]), result["confidence"][:40],
+    )
+    return ok(result)
 
 
 class ImageAnalysisRequest(BaseModel):

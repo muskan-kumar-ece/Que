@@ -6,6 +6,7 @@ import Risk from "@/pages/Risk";
 import Debug from "@/pages/Debug";
 import Component from "@/pages/Component";
 import ImageAnalysis from "@/pages/ImageAnalysis";
+import SmartAnalysis from "@/pages/SmartAnalysis";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -19,6 +20,7 @@ function Router() {
       <Route path="/debug" component={Debug} />
       <Route path="/component" component={Component} />
       <Route path="/image" component={ImageAnalysis} />
+      <Route path="/smart" component={SmartAnalysis} />
       <Route component={NotFound} />
     </Switch>
   );

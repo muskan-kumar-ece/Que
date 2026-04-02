@@ -44,4 +44,7 @@ router.post("/component", (req, res) => proxyPost("/component", req, res, 60_000
 // Image analysis (base64 JSON — vision model, up to 90s)
 router.post("/analyze-image", (req, res) => proxyPost("/analyze-image", req, res, 90_000));
 
+// Unified smart analysis — image + text + components (up to 90s)
+router.post("/analyze-smart", (req, res) => proxyPost("/analyze-smart", req, res, 90_000));
+
 export default router;

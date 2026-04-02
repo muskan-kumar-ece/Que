@@ -66,6 +66,42 @@ def _resize_image(image_data_url: str) -> str:
         return image_data_url
 
 
+def prepare_image(image_data_url: str) -> str:
+    """
+    Validate and resize an image data URL for AI submission.
+
+    Validates the mime type (jpeg/png/webp only) and size (<10MB),
+    then resizes to at most MAX_EDGE_PX. Returns the processed data URL.
+
+    Raises ValueError for invalid/unsupported input.
+    """
+    if not image_data_url.startswith("data:image/"):
+        raise ValueError("Invalid image data URL — must start with data:image/")
+
+    mime_part = image_data_url.split(";")[0]
+    allowed_mimes = {"data:image/jpeg", "data:image/jpg", "data:image/png", "data:image/webp"}
+    if mime_part not in allowed_mimes:
+        raise ValueError(
+            f"Unsupported image type '{mime_part}'. "
+            "Please upload a JPEG, PNG, or WebP image."
+        )
+
+    try:
+        b64_data = image_data_url.split(",", 1)[1]
+        approx_bytes = len(b64_data) * 3 // 4
+    except IndexError:
+        raise ValueError("Malformed image data URL — missing base64 content")
+
+    if approx_bytes > MAX_IMAGE_BYTES:
+        raise ValueError(
+            f"Image is too large ({approx_bytes // (1024*1024):.1f} MB). "
+            "Please upload an image smaller than 10 MB."
+        )
+
+    logger.info("Preparing image | mime: %s | approx size: %.1f KB", mime_part, approx_bytes / 1024)
+    return _resize_image(image_data_url)
+
+
 def analyse_circuit_image(image_data_url: str) -> dict:
     """
     Run AI vision analysis on a circuit/PCB image.

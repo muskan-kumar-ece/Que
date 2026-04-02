@@ -8,6 +8,7 @@ const navLinks = [
   { href: "/debug", label: "Debug" },
   { href: "/component", label: "Component" },
   { href: "/image", label: "Image Analysis" },
+  { href: "/smart", label: "Smart Analysis" },
 ];
 
 export default function Layout({ children }: { children: React.ReactNode }) {
