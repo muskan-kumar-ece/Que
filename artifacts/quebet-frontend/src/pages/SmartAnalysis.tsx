@@ -1,7 +1,8 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import Layout from "@/components/Layout";
 import {
-  Zap, AlertTriangle, ShieldAlert, Wrench, BarChart2, Upload, X, Rocket, ArrowRight,
+  Zap, AlertTriangle, ShieldAlert, Wrench, BarChart2,
+  Upload, X, Rocket, ArrowRight, TrendingUp,
 } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL;
@@ -15,15 +16,171 @@ interface Improvement {
   reason: string;
 }
 
+interface ScoreData {
+  current: number;
+  improved: number;
+  gain: number;
+  grade: string;
+}
+
 interface SmartResult {
   issues: string[];
   risks: string[];
   suggestions: string[];
   improvements: Improvement[];
+  score: ScoreData;
   confidence: string;
   image_used?: boolean;
 }
 
+// ── Animated count-up hook ────────────────────────────────────────────────────
+function useCountUp(target: number, duration = 900): number {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    setValue(0);
+    if (target === 0) return;
+    const start = performance.now();
+    let raf: number;
+    function step(now: number) {
+      const elapsed = now - start;
+      const progress = Math.min(elapsed / duration, 1);
+      // ease-out cubic
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setValue(Math.round(eased * target));
+      if (progress < 1) raf = requestAnimationFrame(step);
+    }
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, duration]);
+  return value;
+}
+
+// ── Score colour helpers ──────────────────────────────────────────────────────
+function scoreColor(score: number) {
+  if (score > 75) return { text: "text-primary", bar: "bg-primary", glow: "rgba(15,184,102,0.35)" };
+  if (score >= 50) return { text: "text-amber-400", bar: "bg-amber-400", glow: "rgba(245,158,11,0.35)" };
+  return { text: "text-destructive", bar: "bg-destructive", glow: "rgba(239,68,68,0.35)" };
+}
+
+function gradeColor(grade: string) {
+  const g = grade.toLowerCase();
+  if (g === "excellent") return "text-primary bg-primary/10 border-primary/30";
+  if (g === "good")      return "text-sky-400 bg-sky-400/10 border-sky-400/30";
+  if (g === "risky")     return "text-amber-400 bg-amber-400/10 border-amber-400/30";
+  return "text-destructive bg-destructive/10 border-destructive/30";
+}
+
+// ── Score Panel component ─────────────────────────────────────────────────────
+function ScorePanel({ score }: { score: ScoreData }) {
+  const animCurrent  = useCountUp(score.current, 900);
+  const animImproved = useCountUp(score.improved, 1100);
+  const animGain     = useCountUp(score.gain, 1100);
+  const barWidth     = Math.round((animCurrent / 100) * 100);
+  const barImproved  = Math.round((animImproved / 100) * 100);
+  const col          = scoreColor(score.current);
+  const colImp       = scoreColor(score.improved);
+
+  return (
+    <div className="rounded-xl border border-border/50 bg-muted/20 p-5 space-y-5
+      hover:border-border/70 transition-all duration-200">
+
+      {/* Header */}
+      <div className="flex items-center gap-2.5">
+        <BarChart2 className="w-4 h-4 text-muted-foreground shrink-0" />
+        <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">
+          Design Score
+        </h2>
+        <span className={`ml-auto text-xs font-semibold px-2.5 py-0.5 rounded-full border ${gradeColor(score.grade)}`}>
+          {score.grade}
+        </span>
+      </div>
+
+      {/* Score numbers row */}
+      <div className="flex items-center justify-between gap-4">
+
+        {/* Current score */}
+        <div className="flex-1 text-center">
+          <div className={`text-5xl font-black tabular-nums tracking-tight ${col.text}`}
+            style={{ textShadow: `0 0 32px ${col.glow}` }}>
+            {animCurrent}
+          </div>
+          <p className="text-xs text-muted-foreground font-mono mt-1">Current</p>
+        </div>
+
+        {/* Arrow + gain */}
+        <div className="flex flex-col items-center gap-1 px-2">
+          <TrendingUp className="w-5 h-5 text-primary/60" />
+          {score.gain > 0 && (
+            <span className="text-xs font-bold text-primary font-mono">+{animGain}</span>
+          )}
+        </div>
+
+        {/* Improved score */}
+        <div className="flex-1 text-center">
+          <div className={`text-5xl font-black tabular-nums tracking-tight ${colImp.text}`}
+            style={{ textShadow: `0 0 32px ${colImp.glow}` }}>
+            {animImproved}
+          </div>
+          <p className="text-xs text-muted-foreground font-mono mt-1">After fixes</p>
+        </div>
+      </div>
+
+      {/* Progress bars */}
+      <div className="space-y-2.5">
+
+        {/* Current bar */}
+        <div className="space-y-1">
+          <div className="flex justify-between text-[10px] font-mono text-muted-foreground/60">
+            <span>Current quality</span>
+            <span>{score.current}/100</span>
+          </div>
+          <div className="h-2 rounded-full bg-muted/40 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-[900ms] ease-out ${col.bar}`}
+              style={{ width: `${barWidth}%` }}
+            />
+          </div>
+        </div>
+
+        {/* Improved bar */}
+        {score.gain > 0 && (
+          <div className="space-y-1">
+            <div className="flex justify-between text-[10px] font-mono text-muted-foreground/60">
+              <span>After improvements</span>
+              <span>{score.improved}/100</span>
+            </div>
+            <div className="h-2 rounded-full bg-muted/40 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-[1100ms] ease-out ${colImp.bar}`}
+                style={{ width: `${barImproved}%` }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Score legend */}
+      <div className="flex gap-3 pt-1">
+        {(["Excellent ≥85", "Good ≥65", "Risky ≥40", "Poor <40"] as const).map((label) => {
+          const [name] = label.split(" ");
+          return (
+            <div key={label} className="flex items-center gap-1.5 text-[10px] text-muted-foreground/50">
+              <span className={`w-2 h-2 rounded-full ${
+                name === "Excellent" ? "bg-primary" :
+                name === "Good" ? "bg-sky-400" :
+                name === "Risky" ? "bg-amber-400" :
+                "bg-destructive"
+              }`} />
+              {label}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ── Main page ─────────────────────────────────────────────────────────────────
 export default function SmartAnalysis() {
   const [problem, setProblem] = useState("");
   const [components, setComponents] = useState("");
@@ -121,13 +278,13 @@ export default function SmartAnalysis() {
           <div>
             <h1 className="text-2xl font-bold text-foreground tracking-tight">Smart Analysis</h1>
             <p className="text-sm text-muted-foreground font-mono">
-              image + description + components — unified AI diagnosis + improvements
+              diagnosis · design score · improvement engine
             </p>
           </div>
         </div>
         <p className="text-sm text-muted-foreground max-w-2xl">
-          Combine a circuit image, problem description, and component list for the most accurate
-          AI diagnosis — with automatic improvement suggestions and component replacements.
+          Get a full circuit diagnosis, a numerical design quality score, and specific component
+          replacements — all in one run.
         </p>
       </div>
 
@@ -273,7 +430,7 @@ export default function SmartAnalysis() {
               {preview ? "Scanning image + analyzing circuit…" : "Running smart circuit analysis…"}
             </p>
             <p className="text-xs text-muted-foreground font-mono mt-1">
-              Diagnosing · assessing risks · generating improvements
+              Diagnosing · scoring · generating improvements
             </p>
           </div>
         </div>
@@ -282,6 +439,9 @@ export default function SmartAnalysis() {
       {/* ── Results ── */}
       {!loading && result && (
         <div className="space-y-5">
+
+          {/* ── Design Score Panel ── */}
+          {result.score && <ScorePanel score={result.score} />}
 
           {/* Confidence row */}
           <div className="flex items-center gap-3 flex-wrap">
@@ -409,7 +569,6 @@ export default function SmartAnalysis() {
                     className="rounded-lg border border-primary/10 bg-background/40 p-4 space-y-3
                       hover:border-primary/25 hover:bg-primary/5 transition-all duration-150"
                   >
-                    {/* Header row */}
                     <div className="flex items-start gap-2.5">
                       <span className="text-xs font-mono text-primary/50 w-5 shrink-0 mt-0.5">
                         {String(i + 1).padStart(2, "0")}
@@ -420,7 +579,6 @@ export default function SmartAnalysis() {
                       </p>
                     </div>
 
-                    {/* Suggestion → Replacement */}
                     <div className="ml-7 space-y-2">
                       <div className="flex items-start gap-2 text-sm">
                         <ArrowRight className="w-3.5 h-3.5 text-primary/60 shrink-0 mt-0.5" />

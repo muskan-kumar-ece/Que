@@ -146,6 +146,24 @@ Dark circuit-board theme. Green primary (#32C878 region). Color-coded results:
 - Red = issues/errors, Amber = risks/warnings, Green = fixes/steps
 - Components in `src/components/`: Layout, Spinner, ErrorBox, FormField
 
+### Design Score Engine (added 2026-04)
+Logic-based circuit quality scoring — no ML model.
+
+**New file:** `ai/score_engine.py`
+- `calculate_score(issues, risks)` — starts at 100; deducts per issue severity (high: −20, medium: −10, low: −5) and per risk (−10). Classifies issue severity by keyword matching (_HIGH_KEYWORDS, _MEDIUM_KEYWORDS). Grade thresholds: Excellent ≥85, Good ≥65, Risky ≥40, Poor <40. Returns `{score, grade, issue_breakdown}`.
+- `calculate_improved_score(original_score, improvements_count)` — adds +8/improvement (or +6 if >4 improvements), capped at +40 per session and max 100. Returns `{improved_score, gain}`.
+
+**Endpoint update:** `/analyze-smart` now runs scoring as Step 3 (pure logic, always succeeds). Response now includes `score: {current, improved, gain, grade}`.
+
+**Frontend:** `SmartAnalysis.tsx` adds `ScorePanel` component at the top of results:
+- `useCountUp(target, duration)` hook — requestAnimationFrame ease-out cubic count-up animation
+- Dual score display: current score (large number) → TrendingUp arrow → improved score (after applying suggestions)
+- Two progress bars: current quality bar + "after improvements" bar — CSS `transition-all duration-[900ms]` for smooth animation
+- Score legend row showing all 4 grades with colour dots
+- Grade badge on header using `gradeColor()`: green (Excellent), sky (Good), amber (Risky), red (Poor)
+- All colours driven by `scoreColor(score)` → text/bar/glow values
+- Subtitle updated to "diagnosis · design score · improvement engine"
+
 ### Smart Suggestion Engine (added 2026-04)
 New `POST /suggest` endpoint and auto-improvement integration in `/analyze-smart`.
 

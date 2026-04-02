@@ -18,6 +18,7 @@ from pydantic import BaseModel, field_validator
 from ai.ai_service import call_ai, call_ai_with_image
 from ai.component_service import get_component_info
 from ai.image_service import analyse_circuit_image, prepare_image
+from ai.score_engine import calculate_score, calculate_improved_score
 from ai.suggestion_service import get_suggestions
 from ai.unified_prompt import build_unified_prompt
 from ai.debug_prompt import build_debug_prompt
@@ -434,19 +435,32 @@ def analyze_smart(body: SmartAnalysisRequest):
     except Exception as exc:
         logger.warning("/analyze-smart suggestion step failed (non-fatal): %s", exc)
 
+    # --- Step 3: compute design score (pure logic, always succeeds) ---
+    score_data = calculate_score(issues, risks)
+    improved_data = calculate_improved_score(score_data["score"], len(improvements))
+
+    score = {
+        "current":  score_data["score"],
+        "improved": improved_data["improved_score"],
+        "gain":     improved_data["gain"],
+        "grade":    score_data["grade"],
+    }
+
     result = {
-        "issues": issues,
-        "risks": risks,
+        "issues":      issues,
+        "risks":       risks,
         "suggestions": raw_result.get("suggestions", []),
         "improvements": improvements,
-        "confidence": raw_result.get("confidence", "Low — insufficient data"),
-        "image_used": has_image,
+        "score":       score,
+        "confidence":  raw_result.get("confidence", "Low — insufficient data"),
+        "image_used":  has_image,
     }
 
     logger.info(
-        "/analyze-smart complete | issues: %d | risks: %d | suggestions: %d | improvements: %d",
+        "/analyze-smart complete | issues: %d | risks: %d | improvements: %d | score: %d→%d (%s)",
         len(result["issues"]), len(result["risks"]),
-        len(result["suggestions"]), len(result["improvements"]),
+        len(result["improvements"]),
+        score["current"], score["improved"], score["grade"],
     )
     return ok(result)
 
