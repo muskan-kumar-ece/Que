@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+:root {
+  --color-primary: #0fb866;
+  --color-secondary: #0dcfcf;
+  --color-accent: #0fb866;
+
+  --color-bg-light: #0a0f0d;
+  --color-bg-dark: #0a0f0d;
+  --color-bg-muted: #131c18;
+
+  --color-text-primary: #ffffff;
+  --color-text-secondary: #9ca3af;
+  --color-text-muted: #6b7280;
+  --color-text-inverse: #0a0f0d;
+
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-error: #ef4444;
+  --color-cyan: #0dcfcf;
+
+  --font-display: 'Space Grotesk', sans-serif;
+  --font-body: 'Space Grotesk', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+@theme inline {
+  --color-primary: var(--color-primary);
+  --color-secondary: var(--color-secondary);
+  --color-accent: var(--color-accent);
+  --color-bg-light: var(--color-bg-light);
+  --color-bg-dark: var(--color-bg-dark);
+  --color-bg-muted: var(--color-bg-muted);
+  --color-text-primary: var(--color-text-primary);
+  --color-text-secondary: var(--color-text-secondary);
+  --color-text-muted: var(--color-text-muted);
+  --color-text-inverse: var(--color-text-inverse);
+  --color-success: var(--color-success);
+  --color-warning: var(--color-warning);
+  --color-error: var(--color-error);
+  --color-cyan: var(--color-cyan);
+  --font-display: var(--font-display);
+  --font-body: var(--font-body);
+  --font-mono: var(--font-mono);
+}
+
+body {
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-color: var(--color-bg-dark);
+  color: var(--color-text-primary);
+}
+
+.clip-wipe-enter {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+}
+.clip-wipe-exit {
+  clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%);
+}
+
+.blur-sharp-enter {
+  opacity: 1;
+  filter: blur(0px);
+  transform: scale(1);
+}
+.blur-sharp-exit {
+  opacity: 0;
+  filter: blur(20px);
+  transform: scale(1.05);
+}

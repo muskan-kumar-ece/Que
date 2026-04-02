@@ -1,0 +1,31 @@
+kind = "video"
+previewPath = "/quebet-video/"
+title = "QUEBET Demo Video"
+version = "1.0.0"
+id = "artifacts/quebet-video"
+router = "path"
+
+[[integratedSkills]]
+name = "video-js"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/quebet-video/" ]
+localPort = 25113
+
+[services.development]
+run = "pnpm --filter @workspace/quebet-video run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/quebet-video", "run", "build" ]
+publicDir = "artifacts/quebet-video/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25113"
+BASE_PATH = "/quebet-video/"

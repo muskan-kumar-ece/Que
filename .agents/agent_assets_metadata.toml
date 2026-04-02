@@ -1,0 +1,14 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "u5RsfL9MeHgdecLLobStX"
+uri = "file://artifacts/quebet-video/src/assets/images/bg-circuit.png"
+type = "image"
+title = "Dark electric circuit grid"
+
+[[generated]]
+id = "eUMhX-oJ4qnThi-pEzvXB"
+uri = "file://artifacts/quebet-video/src/assets/images/bg-abstract-tech.png"
+type = "image"
+title = "Abstract tech glow orbs"
