@@ -3,6 +3,7 @@ import Layout from "@/components/Layout";
 import FormField from "@/components/FormField";
 import ProgressiveLoader from "@/components/ProgressiveLoader";
 import ErrorBox from "@/components/ErrorBox";
+import EmptyState from "@/components/EmptyState";
 import { Bug, Clock, Wrench, ChevronRight, CheckCircle, XCircle, Zap, FlaskConical } from "lucide-react";
 
 interface Step {
@@ -78,7 +79,7 @@ export default function Debug() {
       <div className="max-w-2xl mx-auto">
         {/* Header */}
         <div className="flex items-center gap-3 mb-8">
-          <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+          <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
             <Bug className="w-5 h-5 text-emerald-400" />
           </div>
           <div>
@@ -88,7 +89,7 @@ export default function Debug() {
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="bg-card border border-border rounded-xl p-6 flex flex-col gap-4 mb-6">
+        <form onSubmit={handleSubmit} className="bg-card border border-border rounded-2xl p-6 flex flex-col gap-4 mb-6">
           <div className="flex items-center justify-between">
             <p className="text-xs text-muted-foreground">Fill in the fields below or try a sample</p>
             <button type="button" onClick={loadSample}
@@ -101,7 +102,9 @@ export default function Debug() {
           <FormField id="issues" label="Known or Suspected Issues" required multiline value={issues} onChange={setIssues}
             placeholder="e.g. Overcurrent, insufficient heatsink, PWM frequency too high, no flyback diode on motor" />
           <button type="submit" disabled={!canSubmit}
-            className="flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+            className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-emerald-600 text-white
+              font-bold text-sm hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed
+              transition-all duration-200 hover:shadow-[0_0_20px_rgba(16,185,129,0.3)] hover:-translate-y-0.5">
             {loading ? "Generating…" : <><Zap className="w-4 h-4" /> Generate Debug Guide <ChevronRight className="w-4 h-4" /></>}
           </button>
         </form>
@@ -110,73 +113,97 @@ export default function Debug() {
 
         {error && <ErrorBox message={error} />}
 
+        {/* Empty state */}
+        {!loading && !result && !error && (
+          <EmptyState
+            icon={Bug}
+            title="Generate your debug guide"
+            description="Describe the problem and suspected issues to get a step-by-step bench debugging plan."
+            iconColor="text-emerald-400/30"
+          />
+        )}
+
+        {/* Results */}
         {result && (
-          <div className="flex flex-col gap-6 animate-fade-in">
-            {/* Meta */}
-            <section className="p-5 rounded-xl bg-card border border-border flex flex-wrap gap-4">
+          <div className="flex flex-col gap-5">
+
+            {/* Meta card */}
+            <section className="stagger-section p-5 rounded-2xl bg-card border border-border flex flex-wrap gap-5">
               <div>
-                <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Guide</p>
-                <p className="font-semibold text-foreground text-sm">{result.title}</p>
+                <p className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest mb-1">Guide</p>
+                <p className="font-bold text-foreground text-sm">{result.title}</p>
               </div>
               <div>
-                <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Time</p>
-                <div className="flex items-center gap-1 text-sm text-foreground">
+                <p className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest mb-1">Est. Time</p>
+                <div className="flex items-center gap-1.5 text-sm text-foreground">
                   <Clock className="w-3.5 h-3.5 text-muted-foreground" />
                   {result.estimated_time}
                 </div>
               </div>
-              <div>
-                <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Tools</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {result.tools_needed?.map((tool, i) => (
-                    <span key={i} className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-muted border border-border text-muted-foreground">
-                      <Wrench className="w-3 h-3" /> {tool}
-                    </span>
-                  ))}
+              {result.tools_needed?.length > 0 && (
+                <div>
+                  <p className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest mb-1">Tools</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {result.tools_needed.map((tool, i) => (
+                      <span key={i} className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full
+                        bg-muted border border-border text-muted-foreground">
+                        <Wrench className="w-2.5 h-2.5" /> {tool}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </section>
 
             {/* Summary */}
-            <section className="p-4 rounded-xl bg-muted/30 border border-border text-sm text-muted-foreground italic leading-relaxed">
+            <p className="stagger-section text-sm text-muted-foreground italic leading-relaxed px-1">
               {result.summary}
-            </section>
+            </p>
 
             {/* Steps */}
-            <section>
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-emerald-400 mb-4 uppercase tracking-wider">
-                <Bug className="w-4 h-4" /> Debug Steps ({result.steps.length})
+            <section className="stagger-section">
+              <h2 className="flex items-center gap-2 text-xs font-semibold text-emerald-400 mb-3 uppercase tracking-widest">
+                <Bug className="w-3.5 h-3.5" /> Debug Steps ({result.steps.length})
               </h2>
               <div className="flex flex-col gap-3">
                 {result.steps.map((step, i) => (
-                  <div key={i} className="rounded-xl border border-border bg-card overflow-hidden">
-                    <div className="flex items-center gap-3 px-4 py-2.5 bg-muted/30 border-b border-border">
-                      <span className="w-6 h-6 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center justify-center flex-shrink-0">
+                  <div key={i}
+                    className="rounded-2xl border border-border bg-card overflow-hidden glow-card-hover
+                      hover:border-emerald-500/20 hover:shadow-[0_4px_20px_rgba(16,185,129,0.06)]
+                      stagger-item"
+                    style={{ animationDelay: `${i * 60}ms` }}
+                  >
+                    {/* Step header */}
+                    <div className="flex items-center gap-3 px-4 py-3 bg-muted/20 border-b border-border">
+                      <span className="w-6 h-6 rounded-full bg-emerald-500/15 border border-emerald-500/25
+                        text-emerald-400 text-xs font-bold flex items-center justify-center flex-shrink-0">
                         {step.step_number}
                       </span>
                       <p className="font-semibold text-foreground text-sm">{step.action}</p>
                     </div>
+
+                    {/* Step details */}
                     <div className="p-4 grid sm:grid-cols-2 gap-3 text-sm">
                       <div>
-                        <p className="text-xs font-mono text-muted-foreground mb-0.5">Tool</p>
-                        <p className="text-foreground">{step.tool}</p>
+                        <p className="text-[10px] font-mono text-muted-foreground mb-0.5 uppercase tracking-wide">Tool</p>
+                        <p className="text-foreground text-sm">{step.tool}</p>
                       </div>
                       <div>
-                        <p className="text-xs font-mono text-muted-foreground mb-0.5">Test Point</p>
+                        <p className="text-[10px] font-mono text-muted-foreground mb-0.5 uppercase tracking-wide">Test Point</p>
                         <p className="text-foreground font-mono text-xs">{step.test_point}</p>
                       </div>
                       <div className="flex gap-2">
                         <CheckCircle className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0 mt-0.5" />
                         <div>
-                          <p className="text-xs font-mono text-muted-foreground mb-0.5">Pass</p>
-                          <p className="text-emerald-400 text-xs">{step.expected}</p>
+                          <p className="text-[10px] font-mono text-muted-foreground mb-0.5 uppercase tracking-wide">Pass</p>
+                          <p className="text-emerald-400 text-xs leading-relaxed">{step.expected}</p>
                         </div>
                       </div>
                       <div className="flex gap-2">
                         <XCircle className="w-3.5 h-3.5 text-red-400 flex-shrink-0 mt-0.5" />
                         <div>
-                          <p className="text-xs font-mono text-muted-foreground mb-0.5">If Fail</p>
-                          <p className="text-red-400 text-xs">{step.if_fail}</p>
+                          <p className="text-[10px] font-mono text-muted-foreground mb-0.5 uppercase tracking-wide">If Fail</p>
+                          <p className="text-red-400 text-xs leading-relaxed">{step.if_fail}</p>
                         </div>
                       </div>
                     </div>
